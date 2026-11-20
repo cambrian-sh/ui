@@ -1786,6 +1786,24 @@ async fn op_studio_list_gaps(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+async fn op_studio_list_coverage(
+    transport: State<'_, Transport>,
+    ingress_id: String,
+) -> Result<crate::ingress_studio::StudioCoverage, String> {
+    transport.inner().clone().studio_list_coverage(ingress_id).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_studio_confirm_coverage(
+    transport: State<'_, Transport>,
+    ingress_id: String,
+    corrections: Vec<crate::ingress_studio::StudioCoverageEntry>,
+    reason: String,
+) -> Result<crate::ingress_studio::StudioCoverage, String> {
+    transport.inner().clone().studio_confirm_coverage(ingress_id, corrections, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 async fn op_studio_get_repair(
     transport: State<'_, Transport>,
     ingress_id: String,
@@ -3296,6 +3314,8 @@ pub fn run() {
             op_studio_get_backfill,
             op_studio_cancel_backfill,
             op_studio_list_gaps,
+            op_studio_list_coverage,
+            op_studio_confirm_coverage,
             op_studio_set_credential,
             op_studio_clear_credential,
             op_studio_set_egress_policy,

@@ -5,6 +5,7 @@ import { useMutation } from '@/lib/useMutation';
 import { ipc } from '@/ipc';
 import type { StudioAck, StudioStatus } from '@/ipc/types';
 import { AccountPicker } from './AccountPicker';
+import { CoverageSection } from './CoverageSection';
 
 /**
  * Revision inputs travel as i32 over the plane. Anything that does not parse
@@ -63,6 +64,12 @@ export function LifecyclePane({
   return (
     <div className="space-y-5">
       {status !== null && <StatusCard status={status} readOnly={readOnly} onChanged={onChanged} />}
+
+      {/* ADR-0161 D7: Arm refuses until a person confirms the mapping's history
+          coverage, so the confirmation sits where the ingress waits for Arm. */}
+      {(state === 'MAPPED' || state === 'DRY_RUN') && (
+        <CoverageSection ingressId={ingressId} readOnly={readOnly} onChanged={onChanged} />
+      )}
 
       {!readOnly && (
         <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] p-4">

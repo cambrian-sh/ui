@@ -38,6 +38,16 @@ pub const COMMANDS: &[&str] = &[
     "op_stat_file",
     "op_ingest_file",
     "op_get_ingest_status",
+    "op_get_derivation_journal",
+    "op_retry_watch_dead_letter",
+    "op_delete_watch_dead_letter",
+    "op_list_delivery_intents",
+    "op_resolve_delivery_intent",
+    "op_list_python_packages",
+    "op_remove_python_package",
+    "op_retry_python_package_install",
+    "op_prune_python_env",
+    "op_requeue_derivation_job",
     "op_answer_memory",
     "op_query_memory",
     "op_set_scope",
@@ -120,6 +130,8 @@ pub const COMMANDS: &[&str] = &[
     "op_studio_get_backfill",
     "op_studio_cancel_backfill",
     "op_studio_list_gaps",
+    "op_studio_list_coverage",
+    "op_studio_confirm_coverage",
     "op_studio_get_repair",
     "op_studio_set_credential",
     "op_studio_clear_credential",
@@ -525,6 +537,97 @@ pub async fn dispatch(
             let a: A = parse(args)?;
             reply(super::super::op_get_ingest_status(app.state::<Transport>(), a.document_id).await)
         }
+        "op_get_derivation_journal" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                dead_limit: i32,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_get_derivation_journal(app.state::<Transport>(), a.dead_limit).await)
+        }
+        "op_retry_watch_dead_letter" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                id: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_retry_watch_dead_letter(app.state::<Transport>(), a.id, a.reason).await)
+        }
+        "op_delete_watch_dead_letter" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                id: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_delete_watch_dead_letter(app.state::<Transport>(), a.id, a.reason).await)
+        }
+        "op_list_delivery_intents" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                states: Vec<String>,
+                limit: i32,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_delivery_intents(app.state::<Transport>(), a.states, a.limit).await)
+        }
+        "op_resolve_delivery_intent" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                key: String,
+                action: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_resolve_delivery_intent(app.state::<Transport>(), a.key, a.action, a.reason).await)
+        }
+        "op_list_python_packages" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                target: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_python_packages(app.state::<Transport>(), a.target).await)
+        }
+        "op_remove_python_package" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                target: String,
+                name: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_remove_python_package(app.state::<Transport>(), a.target, a.name, a.reason).await)
+        }
+        "op_retry_python_package_install" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                target: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_retry_python_package_install(app.state::<Transport>(), a.target, a.reason).await)
+        }
+        "op_prune_python_env" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_prune_python_env(app.state::<Transport>(), a.reason).await)
+        }
+        "op_requeue_derivation_job" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                kind: String,
+                document_id: String,
+                content_digest: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_requeue_derivation_job(app.state::<Transport>(), a.kind, a.document_id, a.content_digest, a.reason).await)
+        }
         "op_answer_memory" => {
             #[derive(serde::Deserialize)]
             struct A {
@@ -915,10 +1018,7 @@ pub async fn dispatch(
                 reason: String,
             }
             let a: A = parse(args)?;
-            reply(
-                super::super::op_knowledge_replay_dead_outbox(app.state::<Transport>(), a.source_id, a.evidence_id, a.reason)
-                    .await,
-            )
+            reply(super::super::op_knowledge_replay_dead_outbox(app.state::<Transport>(), a.source_id, a.evidence_id, a.reason).await)
         }
         "op_knowledge_entities" => {
             #[derive(serde::Deserialize)]
@@ -1010,10 +1110,11 @@ pub async fn dispatch(
                 ingress_id: String,
                 transport_revision: i32,
                 mapping_revision: i32,
+                history_transport_revision: Option<i32>,
                 reason: String,
             }
             let a: A = parse(args)?;
-            reply(super::super::op_studio_arm(app.state::<Transport>(), a.ingress_id, a.transport_revision, a.mapping_revision, a.reason).await)
+            reply(super::super::op_studio_arm(app.state::<Transport>(), a.ingress_id, a.transport_revision, a.mapping_revision, a.history_transport_revision, a.reason).await)
         }
         "op_studio_rollback" => {
             #[derive(serde::Deserialize)]
@@ -1220,6 +1321,24 @@ pub async fn dispatch(
             }
             let a: A = parse(args)?;
             reply(super::super::op_studio_list_gaps(app.state::<Transport>(), a.ingress_id).await)
+        }
+        "op_studio_list_coverage" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                ingress_id: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_studio_list_coverage(app.state::<Transport>(), a.ingress_id).await)
+        }
+        "op_studio_confirm_coverage" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                ingress_id: String,
+                corrections: Vec<crate::ingress_studio::StudioCoverageEntry>,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_studio_confirm_coverage(app.state::<Transport>(), a.ingress_id, a.corrections, a.reason).await)
         }
         "op_studio_get_repair" => {
             #[derive(serde::Deserialize)]

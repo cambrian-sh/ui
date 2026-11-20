@@ -9,6 +9,7 @@ import type { StudioDraft, StudioIngress, StudioStatus } from "@/ipc/types";
 import { Receipt, Precondition, OpenStage, ReceiptNote } from "./StageRows";
 import { MappingStage } from "./MappingStage";
 import { RevisionStage } from "./RevisionStage";
+import { CoverageSection } from "./CoverageSection";
 import { ReviseMapping } from "./ReviseMapping";
 import { EvidencePane } from "./EvidencePane";
 import { DiscoverSource } from "./DiscoverSource";
@@ -403,6 +404,16 @@ export function StudioColumn({
                   <p className="text-[11.5px] leading-[1.6] text-[var(--fg-muted)]">
                     {stageFallback(stage.id)}
                   </p>
+                  {/* ADR-0161 D7: before Arm, a person confirms how much of
+                      each property's past the source keeps; Arm is refused
+                      until they have. */}
+                  {(stage.id === "dryrun" || stage.id === "arm") && (
+                    <CoverageSection
+                      ingressId={ingressId}
+                      readOnly={readOnly}
+                      onChanged={onChanged}
+                    />
+                  )}
                 </OpenStage>
               );
             })}

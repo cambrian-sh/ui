@@ -719,6 +719,17 @@ export const ipc = {
     invoke<t.StudioAck>('op_studio_cancel_backfill', { ingress_id: ingressId, reason }),
   studioListGaps: (ingressId: string): Promise<t.StudioGap[]> =>
     invoke<t.StudioGap[]>('op_studio_list_gaps', { ingress_id: ingressId }),
+  /** The ingress's source history coverage, drafted and confirmed (ADR-0161 D7). */
+  studioListCoverage: (ingressId: string): Promise<t.StudioCoverage> =>
+    invoke<t.StudioCoverage>('op_studio_list_coverage', { ingress_id: ingressId }),
+  /** A person confirms every drafted value, after the corrections. Reason mandatory;
+   *  the confirming principal is the signed-in person's, never a field. */
+  studioConfirmCoverage: (
+    ingressId: string,
+    corrections: t.StudioCoverageCorrection[],
+    reason: string,
+  ): Promise<t.StudioCoverage> =>
+    invoke<t.StudioCoverage>('op_studio_confirm_coverage', { ingress_id: ingressId, corrections, reason }),
   /** The ingress's latest repair promotion job and its progress. */
   studioGetRepair: (ingressId: string): Promise<t.StudioRepairStatus> =>
     invoke<t.StudioRepairStatus>('op_studio_get_repair', { ingress_id: ingressId }),

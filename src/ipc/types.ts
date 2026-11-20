@@ -1768,6 +1768,42 @@ export interface StudioGap {
   detected_at: string;
 }
 
+/**
+ * One (kind, property) of an ingress's source history coverage (ADR-0161 D7):
+ * how much of the property's past the source keeps — `kept` ·
+ * `kept (log-recorded changes)` · `overwritten` · `partial_from <YYYY-MM-DD>` ·
+ * `unknown` — and the connection date from which Cambrian observed it. Times
+ * are RFC 3339, '' = unset. As a correction only kind, property, coverage,
+ * connected_at ('' keeps the drafted date) and known_gaps are sent; the
+ * drafted_* and confirmed_* fields are the kernel's.
+ */
+export interface StudioCoverageEntry {
+  kind: string;
+  property: string;
+  coverage: string;
+  connected_at: string;
+  known_gaps: string;
+  drafted_by: string;
+  drafted_at: string;
+  /** The person who confirmed this exact value ('' = drafted only). */
+  confirmed_by: string;
+  confirmed_at: string;
+}
+
+/** An ingress's history coverage (ListCoverage / ConfirmCoverage). */
+export interface StudioCoverage {
+  ingress_id: string;
+  entries: StudioCoverageEntry[];
+  /** Every entry confirmed (and at least one) — the verdict Arm reads. */
+  all_confirmed: boolean;
+}
+
+/** What a person may say about one coverage entry. */
+export type StudioCoverageCorrection = Pick<
+  StudioCoverageEntry,
+  'kind' | 'property' | 'coverage' | 'connected_at' | 'known_gaps'
+>;
+
 export interface StudioSaveResult {
   ok: boolean;
   error: string;

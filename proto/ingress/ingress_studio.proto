@@ -198,6 +198,22 @@ service IngressStudioAdmin {
   // Empty means the kernel default generator.
   rpc GetDraftingConfig(DraftingConfigRequest) returns (DraftingConfig);
   rpc SetDraftingConfig(DraftingConfig) returns (Ack);
+
+  // ── Source history coverage (ADR-0161 D7) ──
+  //
+  // For every (kind, property) the mapping writes: how much of the property's
+  // past the source keeps (kept · kept (log-recorded changes) · overwritten ·
+  // partial_from <date> · unknown) and the connection date from which Cambrian
+  // observed it. Drafted by the studio from the connector and the mapping;
+  // Arm refuses while any drafted value of the armed mapping is unconfirmed.
+  //
+  // ListCoverage returns the ingress's coverage, drafted and confirmed.
+  rpc ListCoverage(IngressRef) returns (CoverageResponse);
+  // ConfirmCoverage is a PERSON's confirmation of every drafted value (an
+  // agent, daemon or machine principal is refused). Corrections replace
+  // drafted values, matched by kind and property, before the confirmation
+  // applies — what is confirmed is what the person said.
+  rpc ConfirmCoverage(ConfirmCoverageRequest) returns (CoverageResponse);
 }
 
 message DraftingConfigRequest {}
@@ -884,4 +900,43 @@ message ReplayDeadDeliveriesResponse {
   // replayed is how many dead deliveries were reset to pending; 0 when none
   // was dead (the idempotent no-op).
   int32 replayed = 4;
+}
+
+// CoverageEntry is the history coverage of one (kind, property) of the
+// ingress's source (ADR-0161 D7). Times are RFC 3339; "" = unset.
+message CoverageEntry {
+  // kind is the object kind ("" when the mapping does not name one).
+  string kind = 1;
+  string property = 2;
+  // coverage is kept | kept (log-recorded changes) | overwritten |
+  // partial_from <YYYY-MM-DD> | unknown.
+  string coverage = 3;
+  // connected_at is the connection date: observed history starts here. In a
+  // correction, "" keeps the drafted date.
+  string connected_at = 4;
+  // known_gaps names what the coverage does not see ("" = none known).
+  string known_gaps = 5;
+  // drafted_by / drafted_at: who drafted the value and when (output only).
+  string drafted_by = 6;
+  string drafted_at = 7;
+  // confirmed_by / confirmed_at: the person who confirmed this exact value
+  // ("" = drafted only; output only).
+  string confirmed_by = 8;
+  string confirmed_at = 9;
+}
+
+message CoverageResponse {
+  string ingress_id = 1;
+  repeated CoverageEntry entries = 2;
+  // all_confirmed is true when every entry is confirmed (and there is at
+  // least one).
+  bool all_confirmed = 3;
+}
+
+message ConfirmCoverageRequest {
+  string ingress_id = 1;
+  // corrections replace drafted values before the confirmation applies.
+  repeated CoverageEntry corrections = 2;
+  // reason is recorded in the operator audit with the confirmation.
+  string reason = 3;
 }

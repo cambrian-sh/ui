@@ -129,6 +129,41 @@ pub struct StudioGap {
     pub detected_at: String,
 }
 
+/// One (kind, property) of an ingress's source history coverage (ADR-0161
+/// D7, ListCoverage / ConfirmCoverage): how much of the property's past the
+/// source keeps — `kept` · `kept (log-recorded changes)` · `overwritten` ·
+/// `partial_from <YYYY-MM-DD>` · `unknown` — and the connection date from
+/// which Cambrian observed it. Times are RFC 3339, "" = unset.
+///
+/// The same shape travels both ways: as a CORRECTION only kind, property,
+/// coverage, connected_at ("" keeps the drafted date) and known_gaps are
+/// sent (`confirm_coverage_request`); drafted_* and confirmed_* are the
+/// kernel's output. `serde(default)` lets the webview omit them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StudioCoverageEntry {
+    pub kind: String,
+    pub property: String,
+    pub coverage: String,
+    pub connected_at: String,
+    pub known_gaps: String,
+    pub drafted_by: String,
+    pub drafted_at: String,
+    /// The PERSON who confirmed this exact value ("" = drafted only). The
+    /// kernel refuses a confirmation from an agent, daemon or machine.
+    pub confirmed_by: String,
+    pub confirmed_at: String,
+}
+
+/// An ingress's history coverage. `all_confirmed` is the kernel's verdict
+/// (every entry confirmed, and at least one) — the same one Arm reads.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StudioCoverage {
+    pub ingress_id: String,
+    pub entries: Vec<StudioCoverageEntry>,
+    pub all_confirmed: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StudioSaveResult {
     pub ok: bool,
@@ -524,6 +559,37 @@ impl Transport {
                 detected_at: x.detected_at,
             })
             .collect())
+    }
+
+    // ── Source history coverage (ADR-0161 D7; T-20261120-console-has-no-screen-to-review-and-confirm-an) ──
+
+    /// The ingress's history coverage, drafted and confirmed.
+    pub async fn studio_list_coverage(&self, ingress_id: String) -> Result<StudioCoverage, String> {
+        let mut client = self.studio_client().await?;
+        let r = client
+            .list_coverage(Request::new(pb::ingress::IngressRef { ingress_id }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(coverage_from(r))
+    }
+
+    /// A person's confirmation of every drafted value, with corrections. The
+    /// confirming principal is the bearer's, never a field; a refusal (not a
+    /// person, a value outside the vocabulary) is the kernel's status.
+    pub async fn studio_confirm_coverage(
+        &self,
+        ingress_id: String,
+        corrections: Vec<StudioCoverageEntry>,
+        reason: String,
+    ) -> Result<StudioCoverage, String> {
+        let mut client = self.studio_client().await?;
+        let r = client
+            .confirm_coverage(Request::new(confirm_coverage_request(ingress_id, corrections, reason)))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(coverage_from(r))
     }
 
     /// One helper for every lifecycle verb that is (ingress_id, reason) →
@@ -1041,6 +1107,120 @@ impl Transport {
     }
 }
 
+/// Maps the proto coverage onto the UI shape, field by field.
+fn coverage_from(r: pb::ingress::CoverageResponse) -> StudioCoverage {
+    StudioCoverage {
+        ingress_id: r.ingress_id,
+        entries: r
+            .entries
+            .into_iter()
+            .map(|e| StudioCoverageEntry {
+                kind: e.kind,
+                property: e.property,
+                coverage: e.coverage,
+                connected_at: e.connected_at,
+                known_gaps: e.known_gaps,
+                drafted_by: e.drafted_by,
+                drafted_at: e.drafted_at,
+                confirmed_by: e.confirmed_by,
+                confirmed_at: e.confirmed_at,
+            })
+            .collect(),
+        all_confirmed: r.all_confirmed,
+    }
+}
+
+/// The ConfirmCoverage request. A correction carries only what a person may
+/// say — the drafted_* and confirmed_* fields are the kernel's and are never
+/// sent, so a webview cannot claim who confirmed.
+fn confirm_coverage_request(
+    ingress_id: String,
+    corrections: Vec<StudioCoverageEntry>,
+    reason: String,
+) -> pb::ingress::ConfirmCoverageRequest {
+    pb::ingress::ConfirmCoverageRequest {
+        ingress_id,
+        corrections: corrections
+            .into_iter()
+            .map(|c| pb::ingress::CoverageEntry {
+                kind: c.kind,
+                property: c.property,
+                coverage: c.coverage,
+                connected_at: c.connected_at,
+                known_gaps: c.known_gaps,
+                ..Default::default()
+            })
+            .collect(),
+        reason,
+    }
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn coverage_maps_every_field() {
+        let got = coverage_from(pb::ingress::CoverageResponse {
+            ingress_id: "odoo".into(),
+            entries: vec![pb::ingress::CoverageEntry {
+                kind: "sale_order".into(),
+                property: "amount_total".into(),
+                coverage: "kept (log-recorded changes)".into(),
+                connected_at: "2026-11-01T00:00:00Z".into(),
+                known_gaps: "edits before the log was enabled".into(),
+                drafted_by: "ingress-studio:mapping".into(),
+                drafted_at: "2026-11-20T10:00:00Z".into(),
+                confirmed_by: "user:ayse".into(),
+                confirmed_at: "2026-11-20T11:00:00Z".into(),
+            }],
+            all_confirmed: true,
+        });
+        assert_eq!(got.ingress_id, "odoo");
+        assert!(got.all_confirmed);
+        let e = &got.entries[0];
+        assert_eq!((e.kind.as_str(), e.property.as_str()), ("sale_order", "amount_total"));
+        assert_eq!(e.coverage, "kept (log-recorded changes)");
+        assert_eq!(e.connected_at, "2026-11-01T00:00:00Z");
+        assert_eq!(e.known_gaps, "edits before the log was enabled");
+        assert_eq!((e.drafted_by.as_str(), e.drafted_at.as_str()), ("ingress-studio:mapping", "2026-11-20T10:00:00Z"));
+        assert_eq!((e.confirmed_by.as_str(), e.confirmed_at.as_str()), ("user:ayse", "2026-11-20T11:00:00Z"));
+    }
+
+    #[test]
+    fn a_correction_never_carries_who_confirmed() {
+        let req = confirm_coverage_request(
+            "odoo".into(),
+            vec![StudioCoverageEntry {
+                kind: "sale_order".into(),
+                property: "state".into(),
+                coverage: "partial_from 2025-01-01".into(),
+                connected_at: "".into(),
+                known_gaps: "archived orders".into(),
+                drafted_by: "forged".into(),
+                drafted_at: "forged".into(),
+                confirmed_by: "user:someone-else".into(),
+                confirmed_at: "forged".into(),
+            }],
+            "checked with the Odoo admin".into(),
+        );
+        assert_eq!(req.ingress_id, "odoo");
+        assert_eq!(req.reason, "checked with the Odoo admin");
+        let c = &req.corrections[0];
+        assert_eq!(c.coverage, "partial_from 2025-01-01");
+        assert_eq!(c.known_gaps, "archived orders");
+        assert!(c.drafted_by.is_empty() && c.drafted_at.is_empty());
+        assert!(c.confirmed_by.is_empty() && c.confirmed_at.is_empty());
+    }
+
+    #[test]
+    fn a_webview_correction_may_omit_the_output_fields() {
+        let e: StudioCoverageEntry =
+            serde_json::from_str(r#"{"kind":"k","property":"p","coverage":"kept"}"#).unwrap();
+        assert_eq!(e.coverage, "kept");
+        assert!(e.connected_at.is_empty() && e.confirmed_by.is_empty());
+    }
+}
 
 /// Maps the proto session onto the UI shape.
 ///

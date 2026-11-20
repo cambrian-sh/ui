@@ -1678,6 +1678,46 @@ class MockIPC {
   async studioListGaps(_i: string): Promise<t.StudioGap[]> {
     return [];
   }
+  /** Mock coverage: two drafted entries per ingress until a "person" confirms. */
+  private mockCoverage = new Map<string, t.StudioCoverage>();
+  private coverageFor(ingressId: string): t.StudioCoverage {
+    let c = this.mockCoverage.get(ingressId);
+    if (c === undefined) {
+      const base = {
+        connected_at: '2026-11-01T09:00:00Z', drafted_by: 'ingress-studio:mapping',
+        drafted_at: '2026-11-01T09:05:00Z', confirmed_by: '', confirmed_at: '',
+      };
+      c = {
+        ingress_id: ingressId,
+        all_confirmed: false,
+        entries: [
+          { ...base, kind: 'order', property: 'amount_total', coverage: 'kept (log-recorded changes)', known_gaps: '' },
+          { ...base, kind: 'order', property: 'state', coverage: 'unknown', known_gaps: '' },
+        ],
+      };
+      this.mockCoverage.set(ingressId, c);
+    }
+    return c;
+  }
+  async studioListCoverage(ingressId: string): Promise<t.StudioCoverage> {
+    return structuredClone(this.coverageFor(ingressId));
+  }
+  async studioConfirmCoverage(
+    ingressId: string,
+    corrections: t.StudioCoverageCorrection[],
+    _reason: string,
+  ): Promise<t.StudioCoverage> {
+    const c = this.coverageFor(ingressId);
+    const at = new Date().toISOString();
+    c.entries = c.entries.map((e) => {
+      const fix = corrections.find((x) => x.kind === e.kind && x.property === e.property);
+      const next = fix ? { ...e, coverage: fix.coverage, known_gaps: fix.known_gaps,
+        connected_at: fix.connected_at || e.connected_at } : e;
+      return { ...next, confirmed_by: 'user:mock-operator', confirmed_at: at };
+    });
+    c.all_confirmed = c.entries.length > 0;
+    return structuredClone(c);
+  }
   async studioGetRepair(ingressId: string): Promise<t.StudioRepairStatus> {
     return {
       ingress_id: ingressId, repair_id: 'rp-1', mapping_revision: 2, state: 'done',
