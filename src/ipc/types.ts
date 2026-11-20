@@ -3276,7 +3276,7 @@ export interface OntologyDraftView {
 // Mirrors `src-tauri/src/substrate.rs` ObjectPage. Everything the reader may
 // not see is absent (omitted, never redacted). Times are RFC-3339; '' = unset.
 
-/** A typed value: type "text" | "number" | "date" | "entity"; '' = absent. */
+/** A typed value: type "text" | "number" | "date" | "entity" | "decimal" (exact decimal text); '' = absent. */
 export interface ObjectValue {
   type: string;
   display: string;

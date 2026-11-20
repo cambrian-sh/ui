@@ -169,6 +169,10 @@ message TypedValue {
     string text = 3;
     // An entity id ("customer/C-1").
     string entity_id = 4;
+    // An exact decimal number as plain decimal text ("15.50"; no exponent),
+    // the value of a "decimal" property (ADR-0161 D2): money and other exact
+    // quantities, never carried as a double.
+    string decimal = 5;
   }
 }
 
@@ -733,7 +737,7 @@ message ObservationValue {
   string entity_id = 1;
   string predicate = 2;
   // Exactly one of the value fields is meaningful, selected by value_type:
-  // "date" | "number" | "text" | "entity".
+  // "date" | "number" | "text" | "entity" | "decimal".
   string value_type = 3;
   google.protobuf.Timestamp value_date = 4;
   double value_number = 5;
@@ -741,6 +745,8 @@ message ObservationValue {
   string value_entity_id = 7;
   string location = 8;
   double confidence = 9;
+  // A "decimal" value as plain decimal text ("15.50"), exact (ADR-0161 D2).
+  string value_decimal = 10;
 }
 
 message IngestEventRequest {
@@ -785,6 +791,8 @@ message ObservationRow {
   google.protobuf.Timestamp occurred_at = 9;
   double confidence = 10;
   string evidence_id = 11;
+  // A "decimal" value as plain decimal text ("15.50"), exact (ADR-0161 D2).
+  string value_decimal = 12;
 }
 
 message EventsForEntityRequest {

@@ -610,6 +610,8 @@ fn value_from_wire(v: Option<pb::substrate::TypedValue>) -> ObjectValue {
         Some(Value::Number(n)) => ObjectValue { r#type: "number".into(), display: n.to_string() },
         Some(Value::Text(s)) => ObjectValue { r#type: "text".into(), display: s },
         Some(Value::EntityId(s)) => ObjectValue { r#type: "entity".into(), display: s },
+        // Exact decimal text (ADR-0161 D2), shown as sent — never through f64.
+        Some(Value::Decimal(s)) => ObjectValue { r#type: "decimal".into(), display: s },
         None => ObjectValue::default(),
     }
 }
@@ -880,6 +882,8 @@ fn typed_value_input(v: &ObjectValueInput) -> Result<pb::substrate::TypedValue, 
             iso_ts(v.value.trim()).ok_or_else(|| format!("{:?} is not an RFC 3339 date", v.value))?,
         ),
         "entity" => Value::EntityId(v.value.clone()),
+        // Sent as typed; the kernel validates the decimal text exactly.
+        "decimal" => Value::Decimal(v.value.trim().to_string()),
         _ => Value::Text(v.value.clone()),
     };
     Ok(pb::substrate::TypedValue { value: Some(value) })
