@@ -151,6 +151,102 @@ service SubstrateLane {
 
   // ListEntityHandles lists a namespace's minted entity handles.
   rpc ListEntityHandles(ListEntityHandlesRequest) returns (ListEntityHandlesResponse);
+
+  // ── Characteristics (ADR-0161 D3). Specification limits are not validity
+  // bounds: a value outside them is stored and flagged, never refused. A
+  // characteristic is an append-only versioned record on a (kind, property);
+  // the premium evaluator judges each stored observation against the most
+  // specific applicable one and GetObject shows the verdict.
+
+  // RecordCharacteristic records a characteristic: the next version of its
+  // identity (namespace, kind, property, level, selectors), or nothing when
+  // it is identical to the latest version. A malformed record is
+  // InvalidArgument. Operator only.
+  rpc RecordCharacteristic(RecordCharacteristicRequest) returns (RecordCharacteristicResponse);
+
+  // ListCharacteristics lists every version of a namespace's characteristics,
+  // optionally of one kind and property.
+  rpc ListCharacteristics(ListCharacteristicsRequest) returns (ListCharacteristicsResponse);
+}
+
+// ── Characteristics (ADR-0161 D3; core domain.Characteristic) ───────────────
+
+// CharacteristicSelector is one applicability condition, read about the
+// measured object at the measurement's event time: via "link" (a confirmed
+// link `name` to the entity `value`) or "property" (property `name` had the
+// value `value`).
+message CharacteristicSelector {
+  string via = 1;
+  string name = 2;
+  string value = 3;
+}
+
+// Characteristic is one version. target, lsl and usl are exact decimal text
+// ("" = not set); limits are inclusive.
+message Characteristic {
+  string id = 1;
+  int32 version = 2;
+  string namespace = 3;
+  string kind = 4;
+  string property = 5;
+  string name = 6;
+  // approved_deviation | customer_requirement | work_order | lot_serial |
+  // part_revision | default — the declared specificity order, most specific first.
+  string level = 7;
+  repeated CharacteristicSelector selectors = 8;
+  string target = 9;
+  string lsl = 10;
+  string usl = 11;
+  // variable | attribute ("" = variable).
+  string type = 12;
+  google.protobuf.Timestamp valid_from = 13;
+  google.protobuf.Timestamp valid_to = 14;
+  google.protobuf.Timestamp recorded_at = 15;
+  string recorded_by = 16;
+}
+
+message RecordCharacteristicRequest {
+  // id, version and recorded_at are assigned by the store and ignored here.
+  Characteristic characteristic = 1;
+}
+
+message RecordCharacteristicResponse {
+  Characteristic characteristic = 1;
+}
+
+message ListCharacteristicsRequest {
+  string namespace = 1;
+  string kind = 2;
+  string property = 3;
+}
+
+message ListCharacteristicsResponse {
+  repeated Characteristic characteristics = 1;
+}
+
+// CharacteristicRef names one characteristic version ("part.diameter rev C v1").
+message CharacteristicRef {
+  string id = 1;
+  int32 version = 2;
+  string label = 3;
+}
+
+// ConformanceEvaluation is the latest judgement of a property's current value
+// (ADR-0161 D3): verdict in_spec | out_of_spec | ambiguous | not_applicable,
+// the characteristic version that judged (candidates when ambiguous), and the
+// applicability inputs used. A re-judgement supersedes an earlier one, which
+// is kept.
+message ConformanceEvaluation {
+  string id = 1;
+  string verdict = 2;
+  CharacteristicRef characteristic = 3;
+  repeated CharacteristicRef candidates = 4;
+  map<string, string> inputs = 5;
+  string observation_ref = 6;
+  // The judged value as exact decimal text.
+  string value = 7;
+  string supersedes = 8;
+  google.protobuf.Timestamp evaluated_at = 9;
 }
 
 // ── Objects (ADR-0149 D6, D7) ────────────────────────────────────────────────
@@ -282,6 +378,10 @@ message ObjectProperty {
   // How the current value was measured (ADR-0161 D4), when its observation
   // stated it; absent otherwise.
   MeasurementContext measurement = 8;
+  // The latest characteristic evaluation of the current value (ADR-0161 D3):
+  // out-of-spec values are stored and shown flagged; absent when nothing
+  // judged it.
+  ConformanceEvaluation conformance = 9;
 }
 
 // MeasurementContext is how an observed value was measured (ADR-0161 D4; core

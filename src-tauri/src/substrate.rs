@@ -1043,6 +1043,7 @@ mod tests {
                     evidence_id: "ev-3".into(),
                 }],
                 measurement: None,
+                conformance: None,
             }],
             lifecycle: Some(pb::substrate::ObjectLifecycle {
                 state_predicate: "status".into(),
@@ -1083,6 +1084,7 @@ mod tests {
                 conflict: false,
                 alternatives: vec![],
                 measurement: None,
+                conformance: None,
             }],
         });
         assert_eq!(page.extra_properties.len(), 1);
