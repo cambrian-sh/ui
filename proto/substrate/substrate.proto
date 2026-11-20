@@ -321,11 +321,46 @@ message ListObjectsRequest {
   int32 page_size = 9;
   // From next_page_token; only page_size may change between pages.
   string page_token = 10;
+  // As of a time in a history view (ADR-0161 D6). An as-of list needs a bound:
+  // as_of.entities, links, or as_of.event_window — an unbounded one is refused.
+  ObjectAsOf as_of = 11;
+}
+
+// ObjectTimeWindow is a half-open event-time window [from, to).
+message ObjectTimeWindow {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+}
+
+// ObjectAsOf asks for an answer as of `at` (ADR-0161 D6). view: "observed" —
+// what Cambrian held at that time (rows applied and learned by then, not
+// retired then; for decision audits) — or "reconstructed" — what it would have
+// held under today's mappings (rows learned by then under the current mapping
+// revisions). event_window keeps only values whose event time falls in it.
+// entities (at most 1000 full ids) bounds an as-of list; GetObject ignores it.
+message ObjectAsOf {
+  google.protobuf.Timestamp at = 1;
+  string view = 2;
+  ObjectTimeWindow event_window = 3;
+  repeated string entities = 4;
+}
+
+// ObjectAsOfAnswer states the time, view and bound an as-of answer was
+// computed under. bound: entities | links | event_window (joined by "+"), or
+// point for GetObject.
+message ObjectAsOfAnswer {
+  google.protobuf.Timestamp at = 1;
+  string view = 2;
+  string bound = 3;
+  ObjectTimeWindow event_window = 4;
 }
 
 message PropertyValue {
   string property = 1;
   TypedValue value = 2;
+  // The property's declared storage unit (ADR-0161 D2); "" when it declares
+  // none. Lists never read per-row units (GetObject shows them).
+  string unit = 3;
 }
 
 message ObjectRow {
@@ -351,11 +386,15 @@ message ListObjectsResponse {
   repeated ObjectGroup groups = 5;
   // More than 1000 buckets exist; the first 1000 by key are returned.
   bool truncated = 6;
+  // Set on an as-of answer.
+  ObjectAsOfAnswer as_of = 7;
 }
 
 message GetObjectRequest {
   string namespace = 1;
   string entity_id = 2;
+  // As of a time in a history view (ADR-0161 D6); a point read always works.
+  ObjectAsOf as_of = 3;
 }
 
 message ObjectAlternative {
@@ -363,6 +402,8 @@ message ObjectAlternative {
   google.protobuf.Timestamp at = 2;
   string source = 3;
   string evidence_id = 4;
+  // The alternative row's stored unit, else the declared one (ADR-0161 D2).
+  string unit = 5;
 }
 
 message ObjectProperty {
@@ -382,6 +423,20 @@ message ObjectProperty {
   // out-of-spec values are stored and shown flagged; absent when nothing
   // judged it.
   ConformanceEvaluation conformance = 9;
+  // On an as-of answer: when Cambrian received the value (unset = unknown),
+  // when it was written, and the mapping revision that wrote it (ADR-0161 D5).
+  google.protobuf.Timestamp learned_at = 10;
+  google.protobuf.Timestamp applied_at = 11;
+  int32 mapping_revision = 12;
+  // On an event-window read: the source keeps no history of this property
+  // (coverage "overwritten") and the value's event time is before the source
+  // was connected — the last value the source still had then, never a value
+  // known at that time (ADR-0161 D6, D7).
+  bool pre_connection_last_value = 13;
+  // The unit of the shown value (ADR-0161 D2): the winning row's stored unit,
+  // else the declared storage unit; a count-like property keeps each
+  // source's unit ("3 box" vs "12 pcs").
+  string unit = 14;
 }
 
 // MeasurementContext is how an observed value was measured (ADR-0161 D4; core
@@ -404,6 +459,43 @@ message MeasurementContext {
   string uncertainty_kind = 11;
   optional double detection_low = 12;
   optional double detection_high = 13;
+}
+
+// ObjectSeriesPoint is one value of a series window.
+message ObjectSeriesPoint {
+  TypedValue value = 1;
+  google.protobuf.Timestamp at = 2;
+  string source = 3;
+  string evidence_id = 4;
+}
+
+// ObjectWindowSummary summarises a series window in a fixed order (event
+// time, then id): points; coverage (the share of the window the points span:
+// (last - first) / duration, or points / N); avg, min, max and slope (per
+// hour, least squares over event time) for a number series; sum only for an
+// additive property.
+message ObjectWindowSummary {
+  int32 points = 1;
+  double coverage = 2;
+  google.protobuf.Timestamp first = 3;
+  google.protobuf.Timestamp last = 4;
+  TypedValue last_value = 5;
+  optional double avg = 6;
+  optional double min = 7;
+  optional double max = 8;
+  optional double sum = 9;
+  optional double slope_per_hour = 10;
+}
+
+// ObjectSeries is a series property's window (a series has no single current
+// value, ADR-0161 D1): the latest last_n points, or those in the last
+// last_duration_seconds, oldest first, with their summary.
+message ObjectSeries {
+  string property = 1;
+  int64 last_duration_seconds = 2;
+  int32 last_n = 3;
+  repeated ObjectSeriesPoint points = 4;
+  ObjectWindowSummary summary = 5;
 }
 
 message ObjectLifecycle {
@@ -465,6 +557,11 @@ message GetObjectResponse {
   // and never what makes an object exist for a caller. Additive (ENG-1109, owner
   // decision 2026-11-15); an older kernel sends none.
   repeated ObjectProperty extra_properties = 14;
+  // Series properties (ADR-0161 D1): each one's latest 100 visible points and
+  // their summary. An older kernel sends none.
+  repeated ObjectSeries series = 15;
+  // Set on an as-of answer.
+  ObjectAsOfAnswer as_of = 16;
 }
 
 message GetOntologyRequest {

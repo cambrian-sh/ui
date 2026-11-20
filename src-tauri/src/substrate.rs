@@ -480,6 +480,7 @@ impl Transport {
             .get_object(Request::new(pb::substrate::GetObjectRequest {
                 namespace: String::new(),
                 entity_id,
+                ..Default::default()
             }))
             .await
         {
@@ -1041,9 +1042,11 @@ mod tests {
                     at: Some(t),
                     source: "crm".into(),
                     evidence_id: "ev-3".into(),
+                    unit: String::new(),
                 }],
                 measurement: None,
                 conformance: None,
+                ..Default::default()
             }],
             lifecycle: Some(pb::substrate::ObjectLifecycle {
                 state_predicate: "status".into(),
@@ -1085,7 +1088,9 @@ mod tests {
                 alternatives: vec![],
                 measurement: None,
                 conformance: None,
+                ..Default::default()
             }],
+            ..Default::default()
         });
         assert_eq!(page.extra_properties.len(), 1);
         assert_eq!(page.extra_properties[0].property, "carrier");
@@ -1243,6 +1248,7 @@ mod tests {
                 values: vec![PropertyValue {
                     property: "total".into(),
                     value: Some(TypedValue { value: Some(Value::Number(72000.0)) }),
+                    unit: String::new(),
                 }],
             }],
             next_page_token: "next".into(),
