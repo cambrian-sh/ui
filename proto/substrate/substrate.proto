@@ -275,6 +275,31 @@ message ObjectProperty {
   // Other sources' current values the caller may read that differ.
   bool conflict = 6;
   repeated ObjectAlternative alternatives = 7;
+  // How the current value was measured (ADR-0161 D4), when its observation
+  // stated it; absent otherwise.
+  MeasurementContext measurement = 8;
+}
+
+// MeasurementContext is how an observed value was measured (ADR-0161 D4; core
+// domain.MeasurementContext): instrument and its calibration / MSA record by
+// reference, method, sample, repeat, aggregation window and statistic, n,
+// spread, uncertainty with its kind, detection limits.
+message MeasurementContext {
+  string instrument = 1;
+  string instrument_status = 2;
+  string method = 3;
+  string sample = 4;
+  int32 repeat = 5;
+  double window_seconds = 6;
+  // mean | median | min | max | last | sum | stddev; "" = a single reading.
+  string statistic = 7;
+  int32 n = 8;
+  double spread = 9;
+  double uncertainty = 10;
+  // standard | expanded_k2 | range.
+  string uncertainty_kind = 11;
+  optional double detection_low = 12;
+  optional double detection_high = 13;
 }
 
 message ObjectLifecycle {
@@ -646,6 +671,11 @@ message QueryRequest {
   // and for every agent principal — an agent's answer never draws on a value the
   // source deleted or a mapping superseded.
   bool include_retired = 18;
+  // instrument keeps only observations measured by this instrument (their
+  // measurement context, ADR-0161 D4: "all by gauge G7"). Point and history
+  // only; refused on every other kind. Rows carry a "measurement" object when
+  // their observation states one.
+  string instrument = 19;
 }
 
 message QueryResponse {

@@ -267,6 +267,8 @@ fn to_wire(q: &CompiledQuery) -> pb::substrate::QueryRequest {
         correlation_window_seconds: q.correlation_window_seconds,
         correlation_roles: q.correlation_roles.clone(),
         include_retired: q.include_retired,
+        // ADR-0161 D4: the console has no instrument filter yet.
+        instrument: String::new(),
     }
 }
 
@@ -1036,6 +1038,7 @@ mod tests {
                     source: "crm".into(),
                     evidence_id: "ev-3".into(),
                 }],
+                measurement: None,
             }],
             lifecycle: Some(pb::substrate::ObjectLifecycle {
                 state_predicate: "status".into(),
@@ -1075,6 +1078,7 @@ mod tests {
                 evidence_id: "ev-6".into(),
                 conflict: false,
                 alternatives: vec![],
+                measurement: None,
             }],
         });
         assert_eq!(page.extra_properties.len(), 1);
