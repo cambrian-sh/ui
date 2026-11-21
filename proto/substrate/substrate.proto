@@ -129,6 +129,15 @@ service SubstrateLane {
   // not an object and for one the caller may not know exists alike.
   rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
 
+  // GetObjectsAsOf is the batched point-in-time read (ADR-0161 D6 revision
+  // 4): for every (entity, T) pair, the entity's properties, confirmed links,
+  // events by role and series windows as of its own T in one history view,
+  // fenced like GetObject. At most 10,000 pairs per request (more is
+  // InvalidArgument naming the limit, never truncated), answered in pages of
+  // page_size pairs. Runs as the system principal on this plane. Named Get*
+  // so the operator role gate classes it as the read it is.
+  rpc GetObjectsAsOf(GetObjectsAsOfRequest) returns (GetObjectsAsOfResponse);
+
   // ── Listings (T-20261113-link-building-suite-reads-the-kernel-s-postgres,
   // owner decision 2026-11-14). What the identity plane produced, readable by a
   // black-box client: the links, the minted handles, and which event a source
@@ -635,6 +644,86 @@ message GetObjectResponse {
   repeated ObjectCleared cleared = 18;
 }
 
+// ── The batched point-in-time read (ADR-0161 D6 revision 4; core
+// domain.ObjectsBatchRequest) ─────────────────────────────────────────────────
+
+// ObjectAsOfPair is one (entity, T) of a batch.
+message ObjectAsOfPair {
+  string entity_id = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+// ObjectSeriesSpec is one series window the batch computes for every pair:
+// the last last_duration_seconds before T or the last_n values (exactly one).
+// A property that is not a series property of a pair's kind gets no window.
+message ObjectSeriesSpec {
+  string property = 1;
+  int64 last_duration_seconds = 2;
+  int32 last_n = 3;
+}
+
+message GetObjectsAsOfRequest {
+  string namespace = 1;
+  // "observed" | "reconstructed" | "known" (as ObjectAsOf.view).
+  string view = 2;
+  // The known view only: "exclude" (default) | "estimate" | "admit".
+  string unrecorded = 3;
+  // At most 10,000 pairs; each needs an entity id and a time.
+  repeated ObjectAsOfPair pairs = 4;
+  // > 0: each item lists the events its entity took part in with event time
+  // in (T - event_window_seconds, T], by role (at most 1,000 per item).
+  int64 event_window_seconds = 5;
+  // At most 8 windows.
+  repeated ObjectSeriesSpec series = 6;
+  // 0 = 1,000 pairs per page; at most 2,000.
+  int32 page_size = 7;
+  // Continues a batch; bound to the pairs, view and windows (only page_size
+  // may change between pages).
+  string page_token = 8;
+}
+
+// ObjectBatchEvent is one event an entity took part in, in one role.
+message ObjectBatchEvent {
+  string event_id = 1;
+  string event_type = 2;
+  string role = 3;
+  google.protobuf.Timestamp at = 4;
+  string evidence_id = 5;
+}
+
+// ObjectsBatchItem is one pair's answer. found=false: the entity was not an
+// object the caller may know existed at T — the same answer as for an id
+// that never existed.
+message ObjectsBatchItem {
+  string entity_id = 1;
+  google.protobuf.Timestamp at = 2;
+  // The declarations version in force at `at` the pair was answered under.
+  int64 decl_version = 3;
+  bool found = 4;
+  string kind = 5;
+  repeated ObjectProperty properties = 6;
+  repeated ObjectLink links = 7;
+  repeated ObjectBatchEvent events = 8;
+  repeated ObjectSeries series = 9;
+  // The inputs the view admitted at T that have since been erased (ADR-0161
+  // D12). A pair whose every readable input was erased is found with only
+  // this report.
+  repeated ObjectErasedInput erased_inputs = 10;
+}
+
+message GetObjectsAsOfResponse {
+  string view = 1;
+  // The known view's unrecorded option ("" on the other views).
+  string unrecorded = 2;
+  // The namespace's current declarations version; each item states the one
+  // in force at its own T.
+  int64 decl_version = 3;
+  // This page's items, in pair order.
+  repeated ObjectsBatchItem items = 4;
+  // "" = last page.
+  string next_page_token = 5;
+}
+
 // ObjectCleared is a property cleared at the source (ADR-0161 D6): no value.
 message ObjectCleared {
   string property = 1;
@@ -888,6 +977,9 @@ service SubstrateRetrieval {
   // objects the principal's scope does not reach are absent.
   rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse);
   rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+  // GetObjectsAsOf as the calling agent's principal: the operator lane's
+  // messages, limits and refusals; what the scope does not reach is absent.
+  rpc GetObjectsAsOf(GetObjectsAsOfRequest) returns (GetObjectsAsOfResponse);
 }
 
 message QueryRequest {
