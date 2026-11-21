@@ -370,6 +370,26 @@ message ObjectRow {
   string entity_id = 1;
   // The visible values among the requested fields.
   repeated PropertyValue values = 2;
+  // As-of lists only: the inputs the view admitted at T for this object that
+  // have since been erased (ADR-0161 D12). The list is exact except there.
+  repeated ObjectErasedInput erased_inputs = 3;
+}
+
+// ObjectErasedInput is one erased input of an as-of answer (ADR-0161 D12,
+// ADR-0137): what kind of row it was and when, never what it said. Shown only
+// to a caller who could have read the erased row.
+message ObjectErasedInput {
+  // "observation" | "event".
+  string kind = 1;
+  // The observation's property or the event's type.
+  string property = 2;
+  // The evidence source that delivered it.
+  string source = 3;
+  // The ingress mapping revision that wrote it; 0 = none or unknown.
+  int32 mapping_revision = 4;
+  google.protobuf.Timestamp applied_at = 5;
+  google.protobuf.Timestamp learned_at = 6;
+  google.protobuf.Timestamp erased_at = 7;
 }
 
 message ObjectGroup {
@@ -571,6 +591,10 @@ message GetObjectResponse {
   repeated ObjectSeries series = 15;
   // Set on an as-of answer.
   ObjectAsOfAnswer as_of = 16;
+  // As-of answers only: the inputs the view admitted at T that have since been
+  // erased (ADR-0161 D12); the answer is exact except there. An object whose
+  // every readable input was erased is answered with only this report.
+  repeated ObjectErasedInput erased_inputs = 17;
 }
 
 message GetOntologyRequest {
