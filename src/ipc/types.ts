@@ -3389,6 +3389,26 @@ export interface ObjectAlternative {
   at: string;
   source: string;
   evidence_id: string;
+  /** The stored unit (ADR-0161 D2); '' = none declared (absent from an older core). */
+  unit?: string;
+}
+
+/** The latest characteristic evaluation of a shown value (ADR-0161 D3). An
+ *  out-of-spec value is stored as it came; the verdict only flags it. */
+export type ConformanceVerdict = 'in_spec' | 'out_of_spec' | 'ambiguous' | 'not_applicable';
+
+export interface ObjectConformance {
+  verdict: ConformanceVerdict | string;
+  characteristic_id: string;
+  characteristic_version: number;
+  /** The judging characteristic version, e.g. "part.diameter rev C v2". */
+  characteristic_label: string;
+  /** The tied characteristics when the verdict is ambiguous. */
+  candidates: string[];
+  /** The applicability inputs it used ("property:revision" -> "C"). */
+  inputs: Record<string, string>;
+  value: string;
+  evaluated_at: string;
 }
 
 export interface ObjectProperty {
@@ -3400,6 +3420,40 @@ export interface ObjectProperty {
   /** Other sources the reader may see currently say something else. */
   conflict: boolean;
   alternatives: ObjectAlternative[];
+  /** The stored unit (ADR-0161 D2); '' = none declared (absent from an older core). */
+  unit?: string;
+  /** null = never judged against a characteristic. */
+  conformance?: ObjectConformance | null;
+}
+
+/** One applicability selector: via 'link' (a confirmed link `name` to entity
+ *  `value`) or 'property' (the object's property `name` has value `value`). */
+export interface CharacteristicSelector {
+  via: 'link' | 'property' | string;
+  name: string;
+  value: string;
+}
+
+/** A characteristic version (ADR-0161 D3). Limits are exact decimal text in the
+ *  property's stored unit; times RFC-3339, '' = unbounded / not set. The kernel
+ *  sets recorded_at / recorded_by and the version on record. */
+export interface Characteristic {
+  id: string;
+  version: number;
+  namespace: string;
+  kind: string;
+  property: string;
+  name: string;
+  level: string;
+  selectors: CharacteristicSelector[];
+  target: string;
+  lsl: string;
+  usl: string;
+  type: string;
+  valid_from: string;
+  valid_to: string;
+  recorded_at: string;
+  recorded_by: string;
 }
 
 export interface ObjectLifecycle {

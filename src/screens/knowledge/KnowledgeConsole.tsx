@@ -31,6 +31,7 @@ import { cn } from '@/design-system/lib/utils';
 import { AskPane } from './AskPane';
 import { ExplorePane } from './ExplorePane';
 import { ContradictionsPane } from './ContradictionsPane';
+import { CharacteristicsPane } from './CharacteristicsPane';
 import { ObjectsPane } from './ObjectsPane';
 import { OntologyPane } from './OntologyPane';
 import { OverviewStrip } from './OverviewStrip';
@@ -45,6 +46,7 @@ const TABS = [
   { id: 'contradictions', label: 'Contradictions' },
   { id: 'objects', label: 'Objects' },
   { id: 'ontology', label: 'Ontology' },
+  { id: 'characteristics', label: 'Characteristics' },
 ] as const;
 
 export type KnowledgeTab = (typeof TABS)[number]['id'];
@@ -152,6 +154,7 @@ function KnowledgeSurfaces() {
         )}
         {tab === 'objects' && <ObjectsPane />}
         {tab === 'ontology' && <OntologyPane />}
+        {tab === 'characteristics' && <CharacteristicsPane />}
       </div>
 
       {/*

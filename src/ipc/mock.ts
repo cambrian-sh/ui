@@ -1050,6 +1050,34 @@ class MockIPC {
     });
   }
 
+  /** The mock's characteristics: an in-memory list; recording a changed spec of
+   *  the same (kind, property, name, level) adds its next version, as the kernel does. */
+  private characteristics: t.Characteristic[] = [];
+
+  listCharacteristics(kind = '', property = ''): Promise<t.Characteristic[]> {
+    return Promise.resolve(
+      structuredClone(
+        this.characteristics.filter((c) => (!kind || c.kind === kind) && (!property || c.property === property)),
+      ),
+    );
+  }
+
+  recordCharacteristic(c: t.Characteristic): Promise<t.Characteristic> {
+    const same = this.characteristics.filter(
+      (x) => x.kind === c.kind && x.property === c.property && x.name === c.name && x.level === c.level,
+    );
+    const out: t.Characteristic = {
+      ...structuredClone(c),
+      id: same[0]?.id ?? `ch-mock-${this.characteristics.length + 1}`,
+      version: same.length + 1,
+      namespace: c.namespace || 'default',
+      recorded_at: new Date().toISOString(),
+      recorded_by: 'operator',
+    };
+    this.characteristics.push(out);
+    return Promise.resolve(structuredClone(out));
+  }
+
   listOntologyViolations(_limit = 0): Promise<t.OntologyViolationsView> {
     return Promise.resolve({ version: fx.ONTOLOGY_VIEW.version, violations: [], truncated: false });
   }

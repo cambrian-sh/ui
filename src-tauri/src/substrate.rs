@@ -507,6 +507,26 @@ pub struct ObjectAlternative {
     pub at: String,
     pub source: String,
     pub evidence_id: String,
+    /// The stored unit of this value (ADR-0161 D2); "" = none declared.
+    pub unit: String,
+}
+
+/// The latest characteristic evaluation of a shown value (ADR-0161 D3):
+/// verdict "in_spec" | "out_of_spec" | "ambiguous" | "not_applicable", the
+/// characteristic version that judged it ("part.diameter rev C v2"), the
+/// candidates when ambiguous, and the applicability inputs it used. An
+/// out-of-spec value is stored as it came; this only flags it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ObjectConformance {
+    pub verdict: String,
+    pub characteristic_id: String,
+    pub characteristic_version: i32,
+    pub characteristic_label: String,
+    pub candidates: Vec<String>,
+    pub inputs: std::collections::BTreeMap<String, String>,
+    pub value: String,
+    pub evaluated_at: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -519,6 +539,10 @@ pub struct ObjectProperty {
     pub evidence_id: String,
     pub conflict: bool,
     pub alternatives: Vec<ObjectAlternative>,
+    /// The stored unit of the value (ADR-0161 D2); "" = none declared.
+    pub unit: String,
+    /// The latest characteristic evaluation; `None` = never judged.
+    pub conformance: Option<ObjectConformance>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -599,8 +623,161 @@ fn property_from_wire(p: pb::substrate::ObjectProperty) -> ObjectProperty {
                 at: ts_iso(&a.at),
                 source: a.source,
                 evidence_id: a.evidence_id,
+                unit: a.unit,
             })
             .collect(),
+        unit: p.unit,
+        conformance: p.conformance.map(conformance_from_wire),
+    }
+}
+
+fn characteristic_label(r: Option<&pb::substrate::CharacteristicRef>) -> String {
+    match r {
+        Some(r) if !r.label.is_empty() => r.label.clone(),
+        Some(r) if !r.id.is_empty() => format!("{} v{}", r.id, r.version),
+        _ => String::new(),
+    }
+}
+
+fn conformance_from_wire(c: pb::substrate::ConformanceEvaluation) -> ObjectConformance {
+    let (id, version) = c.characteristic.as_ref().map(|r| (r.id.clone(), r.version)).unwrap_or_default();
+    ObjectConformance {
+        verdict: c.verdict,
+        characteristic_id: id,
+        characteristic_version: version,
+        characteristic_label: characteristic_label(c.characteristic.as_ref()),
+        candidates: c.candidates.iter().map(|r| characteristic_label(Some(r))).collect(),
+        inputs: c.inputs.into_iter().collect(),
+        value: c.value,
+        evaluated_at: ts_iso(&c.evaluated_at),
+    }
+}
+
+/// One applicability selector of a characteristic: via "link" (a confirmed
+/// link named `name` to entity `value`) or "property" (the measured object's
+/// property `name` has value `value`), at the measurement's event time.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CharacteristicSelector {
+    pub via: String,
+    pub name: String,
+    pub value: String,
+}
+
+/// A characteristic version (ADR-0161 D3) as the webview reads and records it.
+/// Limits are exact decimal text in the property's stored unit; times RFC-3339
+/// ("" = unbounded / not set). On record the kernel sets recorded_at and
+/// recorded_by and answers the stored version: a changed spec of the same
+/// characteristic is its next version, an unchanged re-record the same one.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Characteristic {
+    pub id: String,
+    pub version: i32,
+    pub namespace: String,
+    pub kind: String,
+    pub property: String,
+    pub name: String,
+    pub level: String,
+    pub selectors: Vec<CharacteristicSelector>,
+    pub target: String,
+    pub lsl: String,
+    pub usl: String,
+    pub r#type: String,
+    pub valid_from: String,
+    pub valid_to: String,
+    pub recorded_at: String,
+    pub recorded_by: String,
+}
+
+fn characteristic_from_wire(c: pb::substrate::Characteristic) -> Characteristic {
+    Characteristic {
+        id: c.id,
+        version: c.version,
+        namespace: c.namespace,
+        kind: c.kind,
+        property: c.property,
+        name: c.name,
+        level: c.level,
+        selectors: c
+            .selectors
+            .into_iter()
+            .map(|s| CharacteristicSelector { via: s.via, name: s.name, value: s.value })
+            .collect(),
+        target: c.target,
+        lsl: c.lsl,
+        usl: c.usl,
+        r#type: c.r#type,
+        valid_from: ts_iso(&c.valid_from),
+        valid_to: ts_iso(&c.valid_to),
+        recorded_at: ts_iso(&c.recorded_at),
+        recorded_by: c.recorded_by,
+    }
+}
+
+fn characteristic_to_wire(c: Characteristic) -> pb::substrate::Characteristic {
+    pb::substrate::Characteristic {
+        id: c.id,
+        version: 0,
+        namespace: c.namespace,
+        kind: c.kind.trim().to_string(),
+        property: c.property.trim().to_string(),
+        name: c.name.trim().to_string(),
+        level: c.level,
+        selectors: c
+            .selectors
+            .into_iter()
+            .filter(|s| !s.name.trim().is_empty())
+            .map(|s| pb::substrate::CharacteristicSelector {
+                via: s.via,
+                name: s.name.trim().to_string(),
+                value: s.value.trim().to_string(),
+            })
+            .collect(),
+        target: c.target.trim().to_string(),
+        lsl: c.lsl.trim().to_string(),
+        usl: c.usl.trim().to_string(),
+        r#type: c.r#type,
+        valid_from: iso_ts(&c.valid_from),
+        valid_to: iso_ts(&c.valid_to),
+        // The kernel stamps who recorded it and when; the webview claims neither.
+        recorded_at: None,
+        recorded_by: String::new(),
+    }
+}
+
+impl Transport {
+    /// Characteristic versions of the namespace, optionally narrowed to one
+    /// kind / property (ADR-0161 D3, substrate ListCharacteristics).
+    pub async fn list_characteristics(&self, kind: String, property: String) -> Result<Vec<Characteristic>, String> {
+        let mut client = self.substrate_client().await?;
+        let r = client
+            .list_characteristics(Request::new(pb::substrate::ListCharacteristicsRequest {
+                namespace: String::new(),
+                kind,
+                property,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.characteristics.into_iter().map(characteristic_from_wire).collect())
+    }
+
+    /// Record a characteristic version. Operator only on the kernel, which
+    /// audits it under the version's own key (the wire carries no command id
+    /// or reason).
+    pub async fn record_characteristic(&self, c: Characteristic) -> Result<Characteristic, String> {
+        let mut client = self.substrate_client().await?;
+        let r = client
+            .record_characteristic(Request::new(pb::substrate::RecordCharacteristicRequest {
+                characteristic: Some(characteristic_to_wire(c)),
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        r.characteristic
+            .map(characteristic_from_wire)
+            .ok_or_else(|| "the kernel answered no characteristic".to_string())
     }
 }
 
@@ -1042,10 +1219,25 @@ mod tests {
                     at: Some(t),
                     source: "crm".into(),
                     evidence_id: "ev-3".into(),
-                    unit: String::new(),
+                    unit: "kg".into(),
                 }],
                 measurement: None,
-                conformance: None,
+                conformance: Some(pb::substrate::ConformanceEvaluation {
+                    id: "ce1".into(),
+                    verdict: "out_of_spec".into(),
+                    characteristic: Some(pb::substrate::CharacteristicRef {
+                        id: "ch1".into(),
+                        version: 2,
+                        label: "order.total rev C v2".into(),
+                    }),
+                    candidates: vec![],
+                    inputs: [("property:revision".to_string(), "C".to_string())].into_iter().collect(),
+                    observation_ref: "ref".into(),
+                    value: "42.5".into(),
+                    supersedes: String::new(),
+                    evaluated_at: Some(t),
+                }),
+                unit: "kg".into(),
                 ..Default::default()
             }],
             lifecycle: Some(pb::substrate::ObjectLifecycle {
@@ -1099,6 +1291,15 @@ mod tests {
         assert_eq!(page.properties[0].value, ObjectValue { r#type: "number".into(), display: "42.5".into() });
         assert!(page.properties[0].conflict);
         assert_eq!(page.properties[0].alternatives[0].source, "crm");
+        // ENG-2420: the stored unit and the latest characteristic verdict reach the webview.
+        assert_eq!(page.properties[0].unit, "kg");
+        assert_eq!(page.properties[0].alternatives[0].unit, "kg");
+        let c = page.properties[0].conformance.as_ref().expect("conformance mapped");
+        assert_eq!(c.verdict, "out_of_spec");
+        assert_eq!(c.characteristic_label, "order.total rev C v2");
+        assert_eq!((c.characteristic_id.as_str(), c.characteristic_version), ("ch1", 2));
+        assert_eq!(c.inputs.get("property:revision").map(String::as_str), Some("C"));
+        assert!(page.extra_properties[0].conformance.is_none());
         assert_eq!(page.lifecycle.as_ref().unwrap().allowed, vec!["shipped".to_string()]);
         assert_eq!(page.links[0].label, "has_order");
         assert_eq!(page.links[0].direction, "in");
@@ -1297,5 +1498,53 @@ mod tests {
         assert!(from_wire(wire).include_retired);
         // A plain query never asks for retired rows.
         assert!(!to_wire(&CompiledQuery::default()).include_retired);
+    }
+
+    /// ENG-2420: a characteristic survives wire -> webview -> wire; the
+    /// webview never claims recorded_at / recorded_by, empty selectors are
+    /// dropped, and an unlabelled ref falls back to "id vN".
+    #[test]
+    fn characteristic_round_trips_and_record_claims_no_recorder() {
+        let t = prost_types::Timestamp { seconds: 1_790_000_000, nanos: 0 };
+        let wire = pb::substrate::Characteristic {
+            id: "ch1".into(),
+            version: 3,
+            namespace: "default".into(),
+            kind: "part".into(),
+            property: "diameter".into(),
+            name: "part.diameter rev C".into(),
+            level: "part_revision".into(),
+            selectors: vec![pb::substrate::CharacteristicSelector {
+                via: "property".into(),
+                name: "revision".into(),
+                value: "C".into(),
+            }],
+            target: "25.00".into(),
+            lsl: "24.95".into(),
+            usl: "25.05".into(),
+            r#type: "decimal".into(),
+            valid_from: Some(t),
+            valid_to: None,
+            recorded_at: Some(t),
+            recorded_by: "person:ana".into(),
+        };
+        let mut c = characteristic_from_wire(wire);
+        assert_eq!(c.version, 3);
+        assert_eq!(c.selectors[0].name, "revision");
+        assert!(!c.valid_from.is_empty() && c.valid_to.is_empty());
+        assert_eq!(c.recorded_by, "person:ana");
+        c.selectors.push(CharacteristicSelector { via: "link".into(), name: "  ".into(), value: "x".into() });
+        c.name = "  part.diameter rev C ".into();
+        let back = characteristic_to_wire(c);
+        assert_eq!(back.name, "part.diameter rev C");
+        assert_eq!(back.selectors.len(), 1, "a selector with no name is dropped");
+        assert!(back.recorded_at.is_none() && back.recorded_by.is_empty() && back.version == 0);
+        assert_eq!(back.valid_from, Some(t));
+        assert_eq!(
+            characteristic_label(Some(&pb::substrate::CharacteristicRef { id: "ch9".into(), version: 4, label: String::new() })),
+            "ch9 v4"
+        );
+        let json = serde_json::to_value(characteristic_from_wire(back)).unwrap();
+        assert_eq!(json["type"], "decimal");
     }
 }

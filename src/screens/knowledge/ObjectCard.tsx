@@ -4,7 +4,7 @@
 // not see, so an absent section is absent, not hidden. Every value, link and
 // timeline entry keeps its evidence id: the receipt is one click away.
 
-import type { ObjectLink, ObjectPage, ObjectValue } from '@/ipc/types';
+import type { ObjectConformance, ObjectLink, ObjectPage, ObjectValue } from '@/ipc/types';
 
 function shortTime(iso: string): string {
   return iso ? iso.replace('T', ' ').replace(/(\.\d+)?Z$/, 'Z') : '';
@@ -23,6 +23,51 @@ function Value({ value, onSelectEntity }: { value: ObjectValue; onSelectEntity: 
     );
   }
   return <span className="font-mono text-[12.5px] text-[var(--fg-primary)]">{value.display}</span>;
+}
+
+/** The stored unit beside a value (ADR-0161 D2); nothing when none is declared. */
+function Unit({ unit }: { unit?: string }) {
+  if (!unit) return null;
+  return <span className="ml-1 font-mono text-[11.5px] text-[var(--fg-muted)]">{unit}</span>;
+}
+
+const VERDICT_TEXT: Record<string, string> = {
+  in_spec: 'in spec',
+  out_of_spec: 'out of spec',
+  ambiguous: 'ambiguous',
+  not_applicable: 'no applicable characteristic',
+};
+
+/** The latest characteristic verdict of a value (ADR-0161 D3). Out of spec is
+ *  flagged, never hidden or corrected: the stored value is what the source said.
+ *  The judging characteristic version is named, and an ambiguous verdict names
+ *  the tied candidates instead of guessing. */
+export function Verdict({ c }: { c: ObjectConformance | null | undefined }) {
+  if (!c || !c.verdict) return null;
+  const tone =
+    c.verdict === 'out_of_spec'
+      ? 'text-[var(--status-err)]'
+      : c.verdict === 'ambiguous'
+        ? 'text-[var(--status-warn)]'
+        : c.verdict === 'in_spec'
+          ? 'text-[var(--status-ok)]'
+          : 'text-[var(--fg-muted)]';
+  const by =
+    c.verdict === 'ambiguous' && c.candidates.length > 0
+      ? `between ${c.candidates.join(', ')}`
+      : c.characteristic_label
+        ? `by ${c.characteristic_label}`
+        : '';
+  const inputs = Object.entries(c.inputs ?? {})
+    .map(([k, v]) => `${k} = ${v}`)
+    .join('; ');
+  return (
+    <div className="mt-0.5 text-[11.5px]" data-verdict={c.verdict}>
+      <span className={`font-medium ${tone}`}>{VERDICT_TEXT[c.verdict] ?? c.verdict}</span>
+      {by && <span className="text-[var(--fg-muted)]"> {by}</span>}
+      {inputs && <span className="text-[var(--fg-muted)]"> (applies via {inputs})</span>}
+    </div>
+  );
 }
 
 function Receipt({ id, onOpenReceipt }: { id: string; onOpenReceipt: (id: string) => void }) {
@@ -124,11 +169,14 @@ export function ObjectCard({
                   <td className="py-1 pr-3 font-mono text-[var(--fg-muted)]">{p.property}</td>
                   <td className="py-1 pr-3">
                     <Value value={p.value} onSelectEntity={onSelectEntity} />
+                    <Unit unit={p.unit} />
+                    <Verdict c={p.conformance} />
                     {p.conflict && (
                       <ul aria-label={`Other values of ${p.property}`} className="mt-1 text-[11.5px] text-[var(--fg-muted)]">
                         {p.alternatives.map((a) => (
                           <li key={`${a.source}-${a.at}`}>
-                            conflict: {a.source} says <span className="font-mono">{a.value.display}</span>{' '}
+                            conflict: {a.source} says <span className="font-mono">{a.value.display}</span>
+                            {a.unit ? ` ${a.unit}` : ''}{' '}
                             ({shortTime(a.at)}) <Receipt id={a.evidence_id} onOpenReceipt={onOpenReceipt} />
                           </li>
                         ))}

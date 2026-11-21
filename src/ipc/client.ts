@@ -1011,6 +1011,15 @@ export const ipc = {
   getObject: (entityId: string): Promise<t.ObjectPage | null> =>
     invoke<t.ObjectPage | null>('op_get_object', { entity_id: entityId }),
 
+  /** Characteristic versions, optionally narrowed to a kind / property (ADR-0161 D3). */
+  listCharacteristics: (kind = '', property = ''): Promise<t.Characteristic[]> =>
+    invoke<t.Characteristic[]>('op_list_characteristics', { kind, property }),
+
+  /** Record a characteristic version. Operator only; the kernel audits it and
+   *  answers the stored version. */
+  recordCharacteristic: (characteristic: t.Characteristic): Promise<t.Characteristic> =>
+    invoke<t.Characteristic>('op_record_characteristic', { characteristic }),
+
   /** The live ontology's declarations (ADR-0149 D2). */
   getOntology: (): Promise<t.OntologyView> => invoke<t.OntologyView>('op_get_ontology'),
 

@@ -324,6 +324,9 @@ message ListObjectsRequest {
   // As of a time in a history view (ADR-0161 D6). An as-of list needs a bound:
   // as_of.entities, links, or as_of.event_window — an unbounded one is refused.
   ObjectAsOf as_of = 11;
+  // Let stale values (ADR-0161 D9) take part in filters, sort, groups,
+  // metrics and the returned rows; by default a stale value counts as absent.
+  bool include_stale = 12;
 }
 
 // ObjectTimeWindow is a half-open event-time window [from, to).
@@ -437,6 +440,12 @@ message ObjectProperty {
   // else the declared storage unit; a count-like property keeps each
   // source's unit ("3 box" vs "12 pcs").
   string unit = 14;
+  // The property declares a freshness and its winning source last confirmed
+  // the object longer ago than that, at the evaluation time (now, or the
+  // as-of time); age_seconds is the time since that confirmation (ADR-0161
+  // D9). Fresher values of other sources are in alternatives.
+  bool stale = 15;
+  double age_seconds = 16;
 }
 
 // MeasurementContext is how an observed value was measured (ADR-0161 D4; core

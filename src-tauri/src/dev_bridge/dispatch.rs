@@ -100,6 +100,8 @@ pub const COMMANDS: &[&str] = &[
     "op_knowledge_entities",
     "op_get_ontology_draft",
     "op_get_object",
+    "op_list_characteristics",
+    "op_record_characteristic",
     "op_get_ontology",
     "op_apply_ontology_change",
     "op_list_ontology_violations",
@@ -1044,6 +1046,23 @@ pub async fn dispatch(
             }
             let a: A = parse(args)?;
             reply(super::super::op_get_object(app.state::<Transport>(), a.entity_id).await)
+        }
+        "op_list_characteristics" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                kind: Option<String>,
+                property: Option<String>,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_characteristics(app.state::<Transport>(), a.kind, a.property).await)
+        }
+        "op_record_characteristic" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                characteristic: crate::substrate::Characteristic,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_record_characteristic(app.state::<Transport>(), a.characteristic).await)
         }
         "op_get_ontology" => {
             reply(super::super::op_get_ontology(app.state::<Transport>()).await)

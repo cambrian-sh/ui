@@ -1462,6 +1462,25 @@ async fn op_get_object(
     transport.inner().clone().get_object(entity_id).await
 }
 
+/// Characteristic versions, optionally narrowed to a kind / property (ADR-0161 D3).
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_characteristics(
+    transport: State<'_, Transport>,
+    kind: Option<String>,
+    property: Option<String>,
+) -> Result<Vec<crate::substrate::Characteristic>, String> {
+    transport.inner().clone().list_characteristics(kind.unwrap_or_default(), property.unwrap_or_default()).await
+}
+
+/// Record a characteristic version. Operator only on the kernel, which audits it.
+#[tauri::command(rename_all = "snake_case")]
+async fn op_record_characteristic(
+    transport: State<'_, Transport>,
+    characteristic: crate::substrate::Characteristic,
+) -> Result<crate::substrate::Characteristic, String> {
+    transport.inner().clone().record_characteristic(characteristic).await
+}
+
 /// The live ontology's current declarations (ADR-0149 D2; ENG-1395).
 #[tauri::command(rename_all = "snake_case")]
 async fn op_get_ontology(transport: State<'_, Transport>) -> Result<crate::substrate::OntologyView, String> {
@@ -3280,6 +3299,8 @@ pub fn run() {
             op_knowledge_entities,
             op_get_ontology_draft,
             op_get_object,
+            op_list_characteristics,
+            op_record_characteristic,
             op_get_ontology,
             op_apply_ontology_change,
             op_list_ontology_violations,
