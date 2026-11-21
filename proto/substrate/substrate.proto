@@ -277,6 +277,10 @@ message TypedValue {
     // the value of a "decimal" property (ADR-0161 D2): money and other exact
     // quantities, never carried as a double.
     string decimal = 5;
+    // A typed absence (ADR-0161 D5): the value was cleared at the source.
+    // Only in history (a timeline entry "cleared at T"), never a current
+    // value and never a condition literal.
+    bool cleared = 6;
   }
 }
 
@@ -603,6 +607,20 @@ message GetObjectResponse {
   // erased (ADR-0161 D12); the answer is exact except there. An object whose
   // every readable input was erased is answered with only this report.
   repeated ObjectErasedInput erased_inputs = 17;
+  // Declared properties with no value because every source that gave one has
+  // since cleared it at the source (ADR-0161 D6, typed absence): "cleared at
+  // T (source S)". Each shown only to a caller who may read the clearing row;
+  // never what makes an object exist. An older kernel sends none.
+  repeated ObjectCleared cleared = 18;
+}
+
+// ObjectCleared is a property cleared at the source (ADR-0161 D6): no value.
+message ObjectCleared {
+  string property = 1;
+  // The clear's event time and the source that cleared it.
+  google.protobuf.Timestamp at = 2;
+  string source = 3;
+  string evidence_id = 4;
 }
 
 message GetOntologyRequest {

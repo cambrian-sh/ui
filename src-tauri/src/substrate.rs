@@ -792,6 +792,8 @@ fn value_from_wire(v: Option<pb::substrate::TypedValue>) -> ObjectValue {
         Some(Value::EntityId(s)) => ObjectValue { r#type: "entity".into(), display: s },
         // Exact decimal text (ADR-0161 D2), shown as sent — never through f64.
         Some(Value::Decimal(s)) => ObjectValue { r#type: "decimal".into(), display: s },
+        // A typed absence in history (ADR-0161 D5): the value was cleared at the source.
+        Some(Value::Cleared(_)) => ObjectValue { r#type: "cleared".into(), display: "cleared".into() },
         None => ObjectValue::default(),
     }
 }
