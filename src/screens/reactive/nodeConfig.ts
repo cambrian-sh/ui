@@ -130,6 +130,29 @@ export function configLines(node: GraphNode): ConfigLine[] {
       push("worker", str("worker"));
       break;
 
+    case "timer":
+      push("at", str("at"));
+      push("after", str("after"));
+      push("at time in", str("at_field"));
+      break;
+
+    case "human_wait":
+      push("asks", str("prompt"));
+      push("deadline", str("expires_after"));
+      push("on behalf of", str("beneficiary_person"));
+      push("approval class", str("action_class"));
+      break;
+
+    case "data_wait":
+      push("kind", str("kind"));
+      push("from", str("logical_source"));
+      push("object", str("object_id"));
+      push("object in", str("object_id_field"));
+      push("request", str("request_id"));
+      push("request in", str("request_id_field"));
+      push("deadline", str("expires_after"));
+      break;
+
     case "trigger":
       break;
   }
@@ -187,6 +210,20 @@ function namedKeys(kind: string): string[] {
       return ["url", "method"];
     case "run_turn":
       return ["worker"];
+    case "timer":
+      return ["at", "after", "at_field"];
+    case "human_wait":
+      return ["prompt", "expires_after", "beneficiary_person", "action_class"];
+    case "data_wait":
+      return [
+        "kind",
+        "logical_source",
+        "object_id",
+        "object_id_field",
+        "request_id",
+        "request_id_field",
+        "expires_after",
+      ];
     default:
       return [];
   }

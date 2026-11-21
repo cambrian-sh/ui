@@ -154,6 +154,29 @@ export const NODE_SPECS: NodeSpec[] = [
     family: "control",
     lead: "Runs its body until a condition holds. It cannot be saved without a stated end — not because loops are risky, but because this one would have none.",
   },
+
+  // ── Control · waits (ADR-0167 D2, D15) ────────────────────────────────────
+  // Durable waits: the item parks in the store and the run resumes later, so
+  // a restart loses nothing. They change nothing outside the process, which
+  // is why they sit under Control and not under Effect.
+  {
+    kind: "human_wait",
+    label: "Wait for a person",
+    family: "control",
+    lead: "Asks one person through the approval hub and holds the item until they answer. `refused` is their no; `expired` is no answer by the deadline, which every human wait must state.",
+  },
+  {
+    kind: "timer",
+    label: "Timer",
+    family: "control",
+    lead: "Holds the item until a time: a fixed one, a delay, or a time read from the item. A time that passed while the kernel was down fires once at the next drain.",
+  },
+  {
+    kind: "data_wait",
+    label: "Wait for data",
+    family: "control",
+    lead: "Holds the item until data of a kind arrives — for one object or one data request. `expired` is the deadline passing first, so a missing answer is routed rather than forgotten.",
+  },
 ];
 
 export const SPEC_BY_KIND: Record<string, NodeSpec> = Object.fromEntries(
@@ -238,6 +261,15 @@ export function outputPorts(node: GraphNode): string[] {
     case "repeat_until":
       // No `body` port: the body is a nested scope, not an edge.
       return ["done", "exhausted", "error"];
+    case "timer":
+      // A timer always fires; it has nothing to refuse and no deadline.
+      return ["out"];
+    case "human_wait":
+      // out: approved. refused: the person said no. expired: no answer by
+      // the deadline, or nobody could be asked (ADR-0167 D15).
+      return ["out", "refused", "expired"];
+    case "data_wait":
+      return ["out", "expired"];
     default:
       return [];
   }
@@ -252,7 +284,7 @@ export function outputPorts(node: GraphNode): string[] {
 export function portTone(port: string, opts: { unwired: boolean }): string {
   if (opts.unwired) return "var(--status-err)";
   if (port === "error") return "var(--status-err)";
-  if (port === "refused" || port === "exhausted") return "var(--status-warn)";
+  if (port === "refused" || port === "exhausted" || port === "expired") return "var(--status-warn)";
   if (port === "false" || port === "default") return "var(--fg-muted)";
   return "var(--color-accent-400)";
 }

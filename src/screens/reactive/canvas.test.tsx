@@ -31,10 +31,14 @@ import {
 } from "./PipelineCanvas";
 import {
   FAMILY_LABEL,
+  NODE_SPECS,
   SPEC_BY_KIND,
   outputPorts,
+  portTone,
   touchesWorld,
 } from "./nodeVocabulary";
+import { configLines } from "./nodeConfig";
+import { editorFields } from "./nodeEditors";
 
 // Mutating controls ask useCommandGate (ENG-1176): every test starts as a live
 // operator unless it says otherwise.
@@ -152,6 +156,58 @@ describe("the node vocabulary", () => {
     for (const k of ["choice", "switch", "map", "split", "merge", "foreach"]) {
       expect(touchesWorld(k)).toBe(false);
     }
+  });
+});
+
+describe("the wait steps (ADR-0167 D2, D15)", () => {
+  it("mirrors the kernel's wait ports, expired and refused included", () => {
+    expect(outputPorts({ id: "x", kind: "timer" })).toEqual(["out"]);
+    expect(outputPorts({ id: "x", kind: "human_wait" })).toEqual([
+      "out",
+      "refused",
+      "expired",
+    ]);
+    expect(outputPorts({ id: "x", kind: "data_wait" })).toEqual(["out", "expired"]);
+    // A deadline passing is a routed outcome, not a failure.
+    expect(portTone("expired", { unwired: false })).toBe("var(--status-warn)");
+  });
+
+  it("offers all three in the palette under Control, and none touches the world", () => {
+    for (const k of ["human_wait", "timer", "data_wait"]) {
+      expect(NODE_SPECS.some((s) => s.kind === k)).toBe(true);
+      expect(SPEC_BY_KIND[k].family).toBe("control");
+      expect(touchesWorld(k)).toBe(false);
+    }
+  });
+
+  it("edits the keys the runtime reads, and shows them on the card", () => {
+    const keys = (k: string) => editorFields(k).map((f) => f.key);
+    expect(keys("timer")).toEqual(["after", "at", "at_field"]);
+    expect(keys("human_wait")).toEqual([
+      "prompt",
+      "expires_after",
+      "beneficiary_person",
+      "action_class",
+    ]);
+    expect(keys("data_wait")).toEqual([
+      "kind",
+      "logical_source",
+      "object_id",
+      "object_id_field",
+      "request_id",
+      "request_id_field",
+      "expires_after",
+    ]);
+    const lines = configLines({
+      id: "w",
+      kind: "data_wait",
+      config: { kind: "invoice", request_id_field: "req", expires_after: "72h" },
+    });
+    expect(lines.map((l) => `${l.label}=${l.value}`)).toEqual([
+      "kind=invoice",
+      "request in=req",
+      "deadline=72h",
+    ]);
   });
 });
 
@@ -489,6 +545,44 @@ describe("15a — the canvas", () => {
       screen.getByText(/There is no code node, and there never will be/),
     ).toBeInTheDocument();
     expect(screen.getByText("Effect · touches the world")).toBeInTheDocument();
+  });
+
+  it("draws a stored graph with wait steps, their ports and their config", async () => {
+    const waits = {
+      ...GRAPH,
+      scope: {
+        nodes: [
+          { id: "t", kind: "trigger", name: "USGS" },
+          {
+            id: "ask",
+            kind: "human_wait",
+            name: "ask the duty officer",
+            config: { prompt: "Confirm the quake", expires_after: "72h" },
+          },
+          { id: "later", kind: "timer", name: "wait a day", config: { after: "24h" } },
+        ],
+        edges: [
+          { from: "t", from_port: "out", to: "ask" },
+          { from: "ask", from_port: "out", to: "later" },
+        ],
+        terminations: [
+          { node: "ask", port: "refused", reason: "the officer said no" },
+          { node: "ask", port: "expired", reason: "nobody answered in time" },
+          { node: "later", port: "out", reason: "nothing downstream" },
+        ],
+      },
+    };
+    mount({ graph_json: JSON.stringify(waits), reads: [] });
+    await waitFor(() =>
+      expect(screen.getByText("ask the duty officer")).toBeInTheDocument(),
+    );
+    expect(screen.getByText("expired · terminated")).toBeInTheDocument();
+    expect(screen.getByText("refused · terminated")).toBeInTheDocument();
+    expect(screen.getAllByText("Confirm the quake").length).toBeGreaterThan(0);
+    // The palette offers all three.
+    expect(screen.getByText("Wait for a person")).toBeInTheDocument();
+    expect(screen.getByText("Timer")).toBeInTheDocument();
+    expect(screen.getByText("Wait for data")).toBeInTheDocument();
   });
 
   it("renders the kernel's refusal instead of an empty graph", async () => {

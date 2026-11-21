@@ -200,6 +200,77 @@ export function editorFields(kind: string): EditorField[] {
       ];
     case "run_turn":
       return [{ key: "worker", label: "worker", kind: "string" }];
+    // The wait steps (ADR-0167 D2, D15). The runtime reads these keys in
+    // premium pipeline/stepwait.go parseWaitConfig; the compiler refuses a
+    // missing deadline or a timer with not exactly one of its three times.
+    case "timer":
+      return [
+        {
+          key: "after",
+          label: "after",
+          kind: "string",
+          hint: "A delay such as \"30m\" or \"72h\". Set exactly one of after, at or at time in.",
+        },
+        {
+          key: "at",
+          label: "at",
+          kind: "string",
+          hint: "A fixed time, RFC 3339 (2026-12-01T09:00:00Z).",
+        },
+        {
+          key: "at_field",
+          label: "at time in",
+          kind: "string",
+          hint: "The item field that holds the time.",
+        },
+      ];
+    case "human_wait":
+      return [
+        {
+          key: "prompt",
+          label: "asks",
+          kind: "string",
+          hint: "What the person is asked. They answer in the approval hub.",
+        },
+        {
+          key: "expires_after",
+          label: "deadline",
+          kind: "string",
+          hint: "Required: how long to wait, such as \"72h\". No answer by then goes down `expired`.",
+        },
+        { key: "beneficiary_person", label: "on behalf of", kind: "string" },
+        { key: "action_class", label: "approval class", kind: "string" },
+      ];
+    case "data_wait":
+      return [
+        {
+          key: "kind",
+          label: "kind",
+          kind: "string",
+          hint: "Required: the kind of data whose arrival ends the wait.",
+        },
+        { key: "logical_source", label: "from", kind: "string" },
+        {
+          key: "object_id",
+          label: "object",
+          kind: "string",
+          hint: "One object, or leave empty and name the item field below.",
+        },
+        { key: "object_id_field", label: "object in", kind: "string" },
+        {
+          key: "request_id",
+          label: "request",
+          kind: "string",
+          hint: "The data request this wait answers. Set this or request in, not both.",
+        },
+        { key: "request_id_field", label: "request in", kind: "string" },
+        {
+          key: "expires_after",
+          label: "deadline",
+          kind: "string",
+          hint: "Required: how long to wait, such as \"72h\". No data by then goes down `expired`.",
+        },
+      ];
     default:
       return [];
   }
