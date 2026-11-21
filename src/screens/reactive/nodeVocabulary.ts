@@ -57,6 +57,15 @@ export const NODE_SPECS: NodeSpec[] = [
     family: "gate",
     lead: "One port per declared case, plus `default`. A switch with no cases is refused — it would be a filter wearing a router's name.",
   },
+  {
+    // ADR-0163 D8: the rule-reference step. A gate to the operator — it routes
+    // the item, unchanged — but its runtime class is a durable decision, so
+    // touchesWorld counts it (see there).
+    kind: "rule",
+    label: "Rule",
+    family: "gate",
+    lead: "Checks one approved rule, pinned by version, for the item's objects and sends it down `true`, `false` or `unknown`. `unknown` means the rule cannot tell (missing, stale or hidden data) and must be wired to a handler.",
+  },
   // ── Transform ─────────────────────────────────────────────────────────────
   {
     kind: "map",
@@ -209,7 +218,16 @@ export function touchesWorld(kind: string): boolean {
   // computes envelopes, touches nothing outside), but its outcome is
   // journaled like an effect's, so effect counts and the dry-run ledger must
   // include it or they would disagree with the kernel's own numbers.
-  return SPEC_BY_KIND[kind]?.family === "effect" || kind === "apply_mapping";
+  //
+  // The rule step diverges the same way: a gate to the operator (it routes the
+  // item unchanged), but its class is a durable decision — each evaluation is
+  // recorded in the run ledger and a replay reads that record (premium
+  // steptypes.go ClassDecision, ChangesTheWorld).
+  return (
+    SPEC_BY_KIND[kind]?.family === "effect" ||
+    kind === "apply_mapping" ||
+    kind === "rule"
+  );
 }
 
 /** Mirrors premium `pipeline.IsConditionDecide`. */
@@ -257,6 +275,10 @@ export function outputPorts(node: GraphNode): string[] {
       return isConditionDecide(node) ? ["true", "false", "error"] : ["out", "error"];
     case "run_turn":
       return ["out", "refused", "error"];
+    case "rule":
+      // The rule's three answers, then `error`: a failure to evaluate at all
+      // (a retired pin, an unreadable rule), retried then dead-lettered.
+      return ["true", "false", "unknown", "error"];
     case "foreach":
     case "repeat_until":
       // No `body` port: the body is a nested scope, not an edge.
@@ -284,7 +306,8 @@ export function outputPorts(node: GraphNode): string[] {
 export function portTone(port: string, opts: { unwired: boolean }): string {
   if (opts.unwired) return "var(--status-err)";
   if (port === "error") return "var(--status-err)";
-  if (port === "refused" || port === "exhausted" || port === "expired") return "var(--status-warn)";
+  if (port === "refused" || port === "exhausted" || port === "expired" || port === "unknown")
+    return "var(--status-warn)";
   if (port === "false" || port === "default") return "var(--fg-muted)";
   return "var(--color-accent-400)";
 }
@@ -319,6 +342,10 @@ export function deliveryMode(kind: string): string | null {
       return "at-most-once";
     // ClassDecision: it costs money per attempt, and a repeat is a new answer.
     case "decide":
+      return "at-most-once";
+    // ClassDecision too: the evaluation is recorded once and a replay reads
+    // the record, never a recomputation (ADR-0163 D8).
+    case "rule":
       return "at-most-once";
     default:
       return null;

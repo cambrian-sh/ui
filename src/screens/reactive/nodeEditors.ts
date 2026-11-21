@@ -200,6 +200,38 @@ export function editorFields(kind: string): EditorField[] {
       ];
     case "run_turn":
       return [{ key: "worker", label: "worker", kind: "string" }];
+    // The rule-reference step (ADR-0163 D8; premium pipeline/ruleref.go). The
+    // pin is editable, unlike a mapping's: arming refuses a pin that is not an
+    // approved, active version, so a typo is refused, never run.
+    case "rule":
+      return [
+        {
+          key: "rule_id",
+          label: "rule",
+          kind: "string",
+          hint: "Required: the rule to check. What it says lives in the rule store, approved there.",
+        },
+        {
+          key: "rule_version",
+          label: "version",
+          kind: "number",
+          hint: "Required: the approved version this pipeline is pinned to. A newer approval does not change it.",
+        },
+        {
+          key: "subjects",
+          label: "for objects",
+          kind: "stringList",
+          hint: "Fixed object ids to check. Use this, the item field below, or both.",
+        },
+        { key: "subject_field", label: "objects in", kind: "string" },
+        {
+          key: "view",
+          label: "view",
+          kind: "select",
+          options: ["observed", "reconstructed"],
+          hint: "The as-of view the rule reads its inputs in; observed when unset.",
+        },
+      ];
     // The wait steps (ADR-0167 D2, D15). The runtime reads these keys in
     // premium pipeline/stepwait.go parseWaitConfig; the compiler refuses a
     // missing deadline or a timer with not exactly one of its three times.

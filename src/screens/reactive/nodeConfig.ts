@@ -130,6 +130,16 @@ export function configLines(node: GraphNode): ConfigLine[] {
       push("worker", str("worker"));
       break;
 
+    case "rule": {
+      const id = str("rule_id");
+      const ver = num("rule_version");
+      push("rule", id === null ? null : ver === null ? id : `${id}@${ver}`);
+      push("for objects", joinList(c.subjects));
+      push("objects in", str("subject_field"));
+      push("view", str("view"));
+      break;
+    }
+
     case "timer":
       push("at", str("at"));
       push("after", str("after"));
@@ -210,6 +220,8 @@ function namedKeys(kind: string): string[] {
       return ["url", "method"];
     case "run_turn":
       return ["worker"];
+    case "rule":
+      return ["rule_id", "rule_version", "subjects", "subject_field", "view"];
     case "timer":
       return ["at", "after", "at_field"];
     case "human_wait":

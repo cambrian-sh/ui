@@ -211,6 +211,47 @@ describe("the wait steps (ADR-0167 D2, D15)", () => {
   });
 });
 
+describe("the rule step (ADR-0163 D8)", () => {
+  it("mirrors the kernel's ports: three answers and error", () => {
+    expect(outputPorts({ id: "x", kind: "rule" })).toEqual([
+      "true",
+      "false",
+      "unknown",
+      "error",
+    ]);
+    // Cannot tell is a routed outcome, drawn like refused, not like a failure.
+    expect(portTone("unknown", { unwired: false })).toBe("var(--status-warn)");
+  });
+
+  it("is in the palette as a gate, and counts as touching the world like the kernel does", () => {
+    expect(NODE_SPECS.some((s) => s.kind === "rule")).toBe(true);
+    expect(SPEC_BY_KIND.rule.family).toBe("gate");
+    expect(touchesWorld("rule")).toBe(true);
+  });
+
+  it("edits the keys the runtime reads, and shows the pin on the card", () => {
+    expect(editorFields("rule").map((f) => f.key)).toEqual([
+      "rule_id",
+      "rule_version",
+      "subjects",
+      "subject_field",
+      "view",
+    ]);
+    const view = editorFields("rule").find((f) => f.key === "view");
+    expect(view?.options).toEqual(["observed", "reconstructed"]);
+    const lines = configLines({
+      id: "r",
+      kind: "rule",
+      config: { rule_id: "late_order", rule_version: 3, subject_field: "order_id", view: "observed" },
+    });
+    expect(lines.map((l) => `${l.label}=${l.value}`)).toEqual([
+      "rule=late_order@3",
+      "objects in=order_id",
+      "view=observed",
+    ]);
+  });
+});
+
 describe("graph helpers", () => {
   it("orders nodes from the entry and still shows unreachable ones", () => {
     const scope: GraphScope = {
@@ -583,6 +624,42 @@ describe("15a — the canvas", () => {
     expect(screen.getByText("Wait for a person")).toBeInTheDocument();
     expect(screen.getByText("Timer")).toBeInTheDocument();
     expect(screen.getByText("Wait for data")).toBeInTheDocument();
+  });
+
+  it("draws a stored graph with a rule step, its four ports and its pin", async () => {
+    const withRule = {
+      ...GRAPH,
+      scope: {
+        nodes: [
+          { id: "t", kind: "trigger", name: "USGS" },
+          {
+            id: "late",
+            kind: "rule",
+            name: "is the order late",
+            config: { rule_id: "late_order", rule_version: 3, subject_field: "order_id" },
+          },
+          { id: "ask", kind: "human_wait", name: "ask planning", config: { prompt: "Cannot tell", expires_after: "24h" } },
+        ],
+        edges: [
+          { from: "t", from_port: "out", to: "late" },
+          { from: "late", from_port: "unknown", to: "ask" },
+        ],
+        terminations: [
+          { node: "late", port: "true", reason: "handled elsewhere" },
+          { node: "late", port: "false", reason: "on time" },
+          { node: "late", port: "error", reason: "dead-lettered" },
+          { node: "ask", port: "out", reason: "done" },
+          { node: "ask", port: "refused", reason: "done" },
+          { node: "ask", port: "expired", reason: "done" },
+        ],
+      },
+    };
+    mount({ graph_json: JSON.stringify(withRule), reads: [] });
+    await waitFor(() => expect(screen.getByText("is the order late")).toBeInTheDocument());
+    expect(screen.getByText("true · terminated")).toBeInTheDocument();
+    expect(screen.getByText("false · terminated")).toBeInTheDocument();
+    expect(screen.getAllByText("late_order@3").length).toBeGreaterThan(0);
+    expect(screen.getByText("Rule")).toBeInTheDocument();
   });
 
   it("renders the kernel's refusal instead of an empty graph", async () => {
