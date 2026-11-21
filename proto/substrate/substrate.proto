@@ -351,13 +351,20 @@ message ObjectTimeWindow {
 // what Cambrian held at that time (rows applied and learned by then, not
 // retired then; for decision audits) — or "reconstructed" — what it would have
 // held under today's mappings (rows learned by then under the current mapping
-// revisions). event_window keeps only values whose event time falls in it.
+// revisions) — or "known" — rows of the current mapping revisions known by
+// then: a row counts once the source had recorded it (source_recorded_at),
+// else once Cambrian learned it (ADR-0161 D6 revision 7; dataset building).
+// unrecorded (known view only) says what happens to a row without a recording
+// time: "exclude" (default; it counts from when Cambrian learned it),
+// "estimate" (from its event time, labelled estimated) or "admit" (always,
+// labelled unrecorded). event_window keeps only values whose event time falls in it.
 // entities (at most 1000 full ids) bounds an as-of list; GetObject ignores it.
 message ObjectAsOf {
   google.protobuf.Timestamp at = 1;
   string view = 2;
   ObjectTimeWindow event_window = 3;
   repeated string entities = 4;
+  string unrecorded = 5;
 }
 
 // ObjectAsOfAnswer states the time, view and bound an as-of answer was
@@ -368,6 +375,8 @@ message ObjectAsOfAnswer {
   string view = 2;
   string bound = 3;
   ObjectTimeWindow event_window = 4;
+  // The known view's unrecorded option ("" on the other views).
+  string unrecorded = 5;
 }
 
 message PropertyValue {
@@ -376,6 +385,12 @@ message PropertyValue {
   // The property's declared storage unit (ADR-0161 D2); "" when it declares
   // none. Lists never read per-row units (GetObject shows them).
   string unit = 3;
+  // Known view only (ADR-0161 D6 revision 7): when the source recorded the
+  // value (unset when it gave no time), the time the value counts from, and
+  // why: "recorded", "learned", "estimated" or "unrecorded".
+  google.protobuf.Timestamp source_recorded_at = 4;
+  google.protobuf.Timestamp known_at = 5;
+  string known_basis = 6;
 }
 
 message ObjectRow {
@@ -478,6 +493,12 @@ message ObjectProperty {
   // D9). Fresher values of other sources are in alternatives.
   bool stale = 15;
   double age_seconds = 16;
+  // Known view only (ADR-0161 D6 revision 7): when the source recorded the
+  // value (unset when it gave no time), the time the value counts from, and
+  // why: "recorded", "learned", "estimated" or "unrecorded".
+  google.protobuf.Timestamp source_recorded_at = 17;
+  google.protobuf.Timestamp known_at = 18;
+  string known_basis = 19;
 }
 
 // MeasurementContext is how an observed value was measured (ADR-0161 D4; core

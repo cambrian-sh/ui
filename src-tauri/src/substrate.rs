@@ -1454,6 +1454,7 @@ mod tests {
                     property: "total".into(),
                     value: Some(TypedValue { value: Some(Value::Number(72000.0)) }),
                     unit: String::new(),
+                    ..Default::default()
                 }],
                 erased_inputs: vec![],
             }],
