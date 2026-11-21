@@ -411,6 +411,18 @@ message BackfillStatus {
   // detail says why a fill stopped, or what it is waiting on.
   string detail = 14;
   string reason = 15;
+  // failed_records counts the ingress's unresolved delivery failures since
+  // this fill started (refused or failed mappings with no later success,
+  // dead pipeline tasks, dead outbox items) — the records ListDeliveryFailures
+  // lists and ReplayDeadDeliveries can retry (ADR-0173 D4). It can include a
+  // live delivery that failed in the same window, which only ever errs on the
+  // side of "not complete".
+  int64 failed_records = 16;
+  // complete is caught_up with no unresolved failure: every record of the
+  // history is loaded. caught_up alone means every record SETTLED — written
+  // or failed visibly (owner decision 2026-11-21: "distinguish caught up
+  // from complete").
+  bool complete = 17;
 }
 
 message RollbackRequest {
