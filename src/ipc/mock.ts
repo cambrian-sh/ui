@@ -1062,7 +1062,7 @@ class MockIPC {
     );
   }
 
-  recordCharacteristic(c: t.Characteristic): Promise<t.Characteristic> {
+  recordCharacteristic(c: t.Characteristic, _reason: string): Promise<t.Characteristic> {
     const same = this.characteristics.filter(
       (x) => x.kind === c.kind && x.property === c.property && x.name === c.name && x.level === c.level,
     );

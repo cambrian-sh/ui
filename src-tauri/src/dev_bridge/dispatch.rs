@@ -1060,9 +1060,10 @@ pub async fn dispatch(
             #[derive(serde::Deserialize)]
             struct A {
                 characteristic: crate::substrate::Characteristic,
+                reason: String,
             }
             let a: A = parse(args)?;
-            reply(super::super::op_record_characteristic(app.state::<Transport>(), a.characteristic).await)
+            reply(super::super::op_record_characteristic(app.state::<Transport>(), a.characteristic, a.reason).await)
         }
         "op_get_ontology" => {
             reply(super::super::op_get_ontology(app.state::<Transport>()).await)

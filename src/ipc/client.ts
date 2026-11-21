@@ -1015,10 +1015,11 @@ export const ipc = {
   listCharacteristics: (kind = '', property = ''): Promise<t.Characteristic[]> =>
     invoke<t.Characteristic[]>('op_list_characteristics', { kind, property }),
 
-  /** Record a characteristic version. Operator only; the kernel audits it and
+  /** Record a characteristic version. Operator only; it carries a core-minted
+   *  command id and the reason, audited before it is recorded; the kernel
    *  answers the stored version. */
-  recordCharacteristic: (characteristic: t.Characteristic): Promise<t.Characteristic> =>
-    invoke<t.Characteristic>('op_record_characteristic', { characteristic }),
+  recordCharacteristic: (characteristic: t.Characteristic, reason: string): Promise<t.Characteristic> =>
+    invoke<t.Characteristic>('op_record_characteristic', { characteristic, reason }),
 
   /** The live ontology's declarations (ADR-0149 D2). */
   getOntology: (): Promise<t.OntologyView> => invoke<t.OntologyView>('op_get_ontology'),

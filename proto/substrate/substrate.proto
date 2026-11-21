@@ -208,10 +208,18 @@ message Characteristic {
 message RecordCharacteristicRequest {
   // id, version and recorded_at are assigned by the store and ignored here.
   Characteristic characteristic = 1;
+  // Like every operator mutation: a client command id (a retry with the same
+  // id records nothing again) and a mandatory reason, audited with the caller
+  // before the version is recorded (ENG-2440).
+  string command_id = 2;
+  string reason = 3;
 }
 
 message RecordCharacteristicResponse {
   Characteristic characteristic = 1;
+  // The command already ran: nothing was recorded again, and characteristic
+  // is the stored latest version of the same characteristic.
+  bool deduped = 2;
 }
 
 message ListCharacteristicsRequest {

@@ -8,14 +8,15 @@
 // changed spec of an existing characteristic (same kind, property, name,
 // level, selectors) is recorded as its next version; the earlier one is kept.
 //
-// RecordCharacteristic carries no command id or reason on the wire; the kernel
-// audits each version under its own key with the operator's name. So this
-// form asks for no reason it could not deliver (follow-up ticket on the wire).
+// Recording is an operator mutation like any other (ENG-2440): it carries a
+// command id minted in the core and a mandatory reason, which the kernel
+// audits with the operator's name before the version is recorded.
 
 import { useState } from 'react';
 import { ipc } from '@/ipc';
 import type { Characteristic, CharacteristicSelector } from '@/ipc/types';
 import { Button, ErrorState } from '@/design-system/components';
+import { ReasonField, useReasonGate } from '@/design-system/components/cambrian/reason-field';
 import { useKernelQuery } from '@/lib/useKernelQuery';
 import { useCommandGate } from '@/lib/useCommandGate';
 
@@ -193,6 +194,7 @@ export function RecordForm({ onRecorded }: { onRecorded: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<Characteristic | null>(null);
   const blocked = useCommandGate('record a characteristic');
+  const gate = useReasonGate();
   const set = (patch: Partial<Characteristic>) => setC((prev) => ({ ...prev, ...patch }));
 
   const missing =
@@ -200,20 +202,26 @@ export function RecordForm({ onRecorded }: { onRecorded: () => void }) {
       ? 'Name the kind, the property and the characteristic.'
       : !c.lsl.trim() && !c.usl.trim() && !c.target.trim()
         ? 'Give at least one limit or a target.'
-        : undefined;
+        : !gate.satisfied
+          ? 'A reason is required.'
+          : undefined;
   const disabledReason = blocked ?? missing;
 
   const record = async () => {
     setBusy(true);
     setError(null);
     try {
-      const out = await ipc.recordCharacteristic({
-        ...c,
-        selectors: selector.name.trim() ? [selector] : [],
-        valid_from: toRfc3339(validFrom),
-        valid_to: toRfc3339(validTo),
-      });
+      const out = await ipc.recordCharacteristic(
+        {
+          ...c,
+          selectors: selector.name.trim() ? [selector] : [],
+          valid_from: toRfc3339(validFrom),
+          valid_to: toRfc3339(validTo),
+        },
+        gate.reason,
+      );
       setRecorded(out);
+      gate.reset();
       onRecorded();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -228,7 +236,7 @@ export function RecordForm({ onRecorded }: { onRecorded: () => void }) {
       <p className="text-[12px] text-[var(--fg-muted)]">
         Limits are exact decimals in the property's stored unit. Recording a changed spec of an existing characteristic
         adds its next version; the earlier version and every evaluation it made are kept. The kernel records your name
-        with it in the audit log.
+        and your reason in the audit log.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Field id="characteristic-kind" label="Kind" value={c.kind} onChange={(v) => set({ kind: v })} placeholder="part" />
@@ -322,6 +330,13 @@ export function RecordForm({ onRecorded }: { onRecorded: () => void }) {
           placeholder={selector.via === 'link' ? 'work_order/WO-9' : 'C'}
         />
       </div>
+      <ReasonField
+        gate={gate}
+        id="characteristic-reason"
+        label="Why record this characteristic"
+        note="A reason is required — it lands in the audit log next to your name before the version is recorded."
+        disabled={busy}
+      />
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={busy || disabledReason !== undefined} onClick={() => void record()}>
           Record

@@ -763,14 +763,16 @@ impl Transport {
         Ok(r.characteristics.into_iter().map(characteristic_from_wire).collect())
     }
 
-    /// Record a characteristic version. Operator only on the kernel, which
-    /// audits it under the version's own key (the wire carries no command id
-    /// or reason).
-    pub async fn record_characteristic(&self, c: Characteristic) -> Result<Characteristic, String> {
+    /// Record a characteristic version. Operator only on the kernel; like
+    /// every mutation it carries a fresh command id and the reason, audited
+    /// before the version is recorded (ENG-2440).
+    pub async fn record_characteristic(&self, c: Characteristic, reason: String) -> Result<Characteristic, String> {
         let mut client = self.substrate_client().await?;
         let r = client
             .record_characteristic(Request::new(pb::substrate::RecordCharacteristicRequest {
                 characteristic: Some(characteristic_to_wire(c)),
+                command_id: crate::transport::new_command_id(),
+                reason,
             }))
             .await
             .map_err(map_status)?
@@ -1451,6 +1453,7 @@ mod tests {
                     value: Some(TypedValue { value: Some(Value::Number(72000.0)) }),
                     unit: String::new(),
                 }],
+                erased_inputs: vec![],
             }],
             next_page_token: "next".into(),
             ..Default::default()

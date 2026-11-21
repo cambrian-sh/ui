@@ -183,10 +183,17 @@ describe('Characteristics pane', () => {
     fireEvent.change(screen.getByLabelText('USL'), { target: { value: '25.08' } });
     fireEvent.change(screen.getByLabelText('Property name'), { target: { value: 'revision' } });
     fireEvent.change(screen.getByLabelText('Property value'), { target: { value: 'C' } });
+    // ENG-2440: a reason is required, and it travels with the record.
+    expect(record).toBeDisabled();
+    expect(screen.getByText('A reason is required.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Why record this characteristic'), {
+      target: { value: 'drawing rev C released by quality' },
+    });
     expect(record).toBeEnabled();
     fireEvent.click(record);
 
     await waitFor(() => expect(ipc.recordCharacteristic).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(ipc.recordCharacteristic).mock.calls[0][1]).toBe('drawing rev C released by quality');
     const sent = vi.mocked(ipc.recordCharacteristic).mock.calls[0][0];
     expect(sent).toMatchObject({
       kind: 'part',
@@ -221,6 +228,9 @@ describe('Characteristics pane', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } });
     fireEvent.change(screen.getByLabelText('LSL'), { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('USL'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('Why record this characteristic'), {
+      target: { value: 'a spec that the kernel refuses' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Record' }));
     expect(await screen.findByText(/LSL above USL/)).toBeInTheDocument();
   });

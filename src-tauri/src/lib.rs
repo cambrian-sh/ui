@@ -1472,13 +1472,15 @@ async fn op_list_characteristics(
     transport.inner().clone().list_characteristics(kind.unwrap_or_default(), property.unwrap_or_default()).await
 }
 
-/// Record a characteristic version. Operator only on the kernel, which audits it.
+/// Record a characteristic version. Operator only on the kernel; it carries a
+/// command id minted in the core and a reason, audited before it is recorded.
 #[tauri::command(rename_all = "snake_case")]
 async fn op_record_characteristic(
     transport: State<'_, Transport>,
     characteristic: crate::substrate::Characteristic,
+    reason: String,
 ) -> Result<crate::substrate::Characteristic, String> {
-    transport.inner().clone().record_characteristic(characteristic).await
+    transport.inner().clone().record_characteristic(characteristic, reason).await
 }
 
 /// The live ontology's current declarations (ADR-0149 D2; ENG-1395).
