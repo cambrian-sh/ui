@@ -344,7 +344,12 @@ pub const RETENTION_FEED_CAPABILITY: &str = "retention-feed";
 ///   `RetryPythonPackageInstall` and `PrunePythonEnv` (with a reason), capability
 ///   `python-packages`. The agent page gets a Packages tab (`op_list_python_packages`,
 ///   `op_remove_python_package`, `op_retry_python_package_install`, `op_prune_python_env`).
-pub const PINNED_CONTRACT_VERSION: &str = "0119";
+/// - **0120** 2026-11-22, additive (ENG-2683, ADR-0169 D3): `GrantStandingMandate`
+///   (`ActionMandateOp`, `MandateParameterOp`) — a person grants or changes a bounded
+///   standing authorization; an agent is refused. `StandingApprovalOp.mandate` (16),
+///   capability `standing-mandates`. The console renders no grant form yet; the bump
+///   keeps it off the skew banner.
+pub const PINNED_CONTRACT_VERSION: &str = "0120";
 
 /// The plugin versions this console was BUILT against, by plugin id (ADR-0089).
 ///
