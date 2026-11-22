@@ -140,6 +140,31 @@ export function configLines(node: GraphNode): ConfigLine[] {
       break;
     }
 
+    case "agent_form":
+      push("block", str("block"));
+      push("agent", str("agent"));
+      push("tools", joinList(c.tools));
+      push("tries", num("max_attempts"));
+      push("instructions", str("instructions"));
+      break;
+
+    case "platform_step":
+      push("action", str("action"));
+      push("method", str("method"));
+      push("block", str("block"));
+      break;
+
+    case "write_back":
+      push("action", str("action_type"));
+      push("on", str("system") === null ? null : `${str("system")} ${str("kind") ?? ""}`.trim());
+      push("operation", str("operation"));
+      push("for", str("on_behalf_of"));
+      push("subject", str("subject"));
+      push("subject in", str("subject_field"));
+      push("parameters in", str("parameters_field"));
+      push("standing authorisation", str("standing_authorization"));
+      break;
+
     case "timer":
       push("at", str("at"));
       push("after", str("after"));
@@ -222,6 +247,23 @@ function namedKeys(kind: string): string[] {
       return ["worker"];
     case "rule":
       return ["rule_id", "rule_version", "subjects", "subject_field", "view"];
+    case "agent_form":
+      // form_schema is shown by the leftover loop: it is JSON, not a line.
+      return ["block", "agent", "tools", "max_attempts", "instructions"];
+    case "platform_step":
+      return ["action", "method", "block"];
+    case "write_back":
+      return [
+        "action_type",
+        "system",
+        "kind",
+        "operation",
+        "on_behalf_of",
+        "subject",
+        "subject_field",
+        "parameters_field",
+        "standing_authorization",
+      ];
     case "timer":
       return ["at", "after", "at_field"];
     case "human_wait":

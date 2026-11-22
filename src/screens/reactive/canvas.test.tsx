@@ -33,6 +33,7 @@ import {
   FAMILY_LABEL,
   NODE_SPECS,
   SPEC_BY_KIND,
+  deliveryMode,
   outputPorts,
   portTone,
   touchesWorld,
@@ -156,6 +157,41 @@ describe("the node vocabulary", () => {
     for (const k of ["choice", "switch", "map", "split", "merge", "foreach"]) {
       expect(touchesWorld(k)).toBe(false);
     }
+  });
+});
+
+describe("the agent form, analysis and write-back steps (ADR-0167 D2, ADR-0169 D2)", () => {
+  const kinds = ["agent_form", "platform_step", "write_back"];
+
+  it("mirrors the kernel's out and error ports", () => {
+    for (const k of kinds) {
+      expect(outputPorts({ id: "x", kind: k })).toEqual(["out", "error"]);
+    }
+  });
+
+  it("offers all three in the palette under Effect, each with a lead", () => {
+    for (const k of kinds) {
+      expect(SPEC_BY_KIND[k]?.family).toBe("effect");
+      expect(SPEC_BY_KIND[k].lead.length).toBeGreaterThan(20);
+      expect(touchesWorld(k)).toBe(true);
+      expect(deliveryMode(k)).toBe("at-least-once");
+    }
+  });
+
+  it("edits the keys the runtime reads, and shows them on the card", () => {
+    const keys = (k: string) => editorFields(k).map((f) => f.key);
+    expect(keys("agent_form")).toEqual(["agent", "block", "tools", "max_attempts", "instructions"]);
+    expect(keys("platform_step")).toEqual(["action", "method"]);
+    expect(keys("write_back")).toContain("action_type");
+    const lines = configLines({
+      id: "f",
+      kind: "agent_form",
+      config: { agent: "study_designer", block: "contract", tools: ["mcp:records/query"], form_schema: { type: "object" } },
+    });
+    expect(lines.map((l) => l.label)).toEqual(["block", "agent", "tools", "form_schema"]);
+    expect(
+      configLines({ id: "p", kind: "platform_step", config: { action: "run_method", method: "welch@1" } })[0],
+    ).toMatchObject({ label: "action", value: "run_method" });
   });
 });
 

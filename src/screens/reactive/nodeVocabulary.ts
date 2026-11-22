@@ -149,6 +149,28 @@ export const NODE_SPECS: NodeSpec[] = [
     family: "effect",
     lead: "Answers a conversational turn. Its `refused` port is a decision the chat lane made, kept separate from `error`, which is a failure to decide.",
   },
+  {
+    // ADR-0169 D2: write-back is a dispatcher of the external-effect step type.
+    kind: "write_back",
+    label: "Write back",
+    family: "effect",
+    lead: "Proposes one declared action on a record in a source system. Nothing is written until a person approves it, or a standing authorisation covers it.",
+  },
+  {
+    // ADR-0167 D2: a durable decision. Under Effect for the same reason as
+    // decide: each attempt asks an agent, which costs money and reads text.
+    kind: "agent_form",
+    label: "Agent form",
+    family: "effect",
+    lead: "An agent fills one typed form, with only the tools this step names. An invalid form goes back with the exact error; after the retry limit the step stops for a person.",
+  },
+  {
+    // ADR-0167 D2: the analysis step, a durable decision recorded by run id.
+    kind: "platform_step",
+    label: "Analysis step",
+    family: "effect",
+    lead: "The platform runs one named action, such as a method, and records its run id. A replay reads the recorded result and never runs it again.",
+  },
 
   // ── Control ───────────────────────────────────────────────────────────────
   {
@@ -267,6 +289,9 @@ export function outputPorts(node: GraphNode): string[] {
     case "dispatch_agent":
     case "start_plan":
     case "fetch":
+    case "write_back":
+    case "agent_form":
+    case "platform_step":
       return ["out", "error"];
     case "decide":
       // A CONDITION decide (an LLM gate) routes the item it judged down true or
@@ -332,6 +357,14 @@ export function deliveryMode(kind: string): string | null {
     case "notify":
     case "emit_event":
     case "fetch":
+    // ADR-0169 D2: the proposal is keyed by the step's effect key, so a
+    // redelivered item proposes the same action, never a second one.
+    case "write_back":
+      return "at-least-once";
+    // ADR-0167 D2: durable decisions delivered at least once; the recorded
+    // form or run id is what a replay reads.
+    case "agent_form":
+    case "platform_step":
       return "at-least-once";
     // ADR-0155 stage 3 (ENG-1265, owner 2026-11-14): an agent call whose
     // outcome is unknown is recorded for review, never re-sent; and one plan

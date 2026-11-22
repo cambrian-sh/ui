@@ -200,6 +200,53 @@ export function editorFields(kind: string): EditorField[] {
       ];
     case "run_turn":
       return [{ key: "worker", label: "worker", kind: "string" }];
+    // The agent form (ADR-0167 D2; premium pipeline/agentform.go
+    // ParseAgentForm). form_schema is a JSON schema object, which no field
+    // kind here can say; it stays visible in the inspector and is authored
+    // with the workflow, not typed into a box.
+    case "agent_form":
+      return [
+        { key: "agent", label: "agent", kind: "string", hint: "Required: the agent that fills the form." },
+        { key: "block", label: "block", kind: "string", hint: "Required: the block this form fills." },
+        {
+          key: "tools",
+          label: "tools",
+          kind: "stringList",
+          hint: "The only tools the agent may call in this step. The kernel refuses any other.",
+        },
+        { key: "max_attempts", label: "tries", kind: "number", hint: "How many tries before the step stops for a person." },
+        { key: "instructions", label: "instructions", kind: "string" },
+      ];
+    // The analysis step (ADR-0167 D2; premium pipeline/platformstep.go). Every
+    // key other than action belongs to the action; run_method reads method.
+    case "platform_step":
+      return [
+        {
+          key: "action",
+          label: "action",
+          kind: "string",
+          hint: "Required: a platform action this deployment registers, such as run_method.",
+        },
+        { key: "method", label: "method", kind: "string", hint: "For run_method: the method as id@version." },
+      ];
+    // Write-back (ADR-0169 D2; premium actions/writeback.go). The action type
+    // is pinned by version; the executor refuses a type it does not know.
+    case "write_back":
+      return [
+        { key: "action_type", label: "action", kind: "string", hint: "Required: the declared action as id@version." },
+        { key: "system", label: "system", kind: "string", hint: "Required: the source system to write to." },
+        { key: "kind", label: "record kind", kind: "string", hint: "Required: the kind of record in that system." },
+        { key: "operation", label: "operation", kind: "string", hint: "Leave empty when the action has only one." },
+        {
+          key: "on_behalf_of",
+          label: "for",
+          kind: "string",
+          hint: "Required: the person the pipeline proposes for. The target is found with their read access.",
+        },
+        { key: "subject_field", label: "subject in", kind: "string", hint: "The item field holding the record's id." },
+        { key: "parameters_field", label: "parameters in", kind: "string" },
+        { key: "standing_authorization", label: "standing authorisation", kind: "string" },
+      ];
     // The rule-reference step (ADR-0163 D8; premium pipeline/ruleref.go). The
     // pin is editable, unlike a mapping's: arming refuses a pin that is not an
     // approved, active version, so a typo is refused, never run.
