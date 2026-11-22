@@ -1,0 +1,253 @@
+// The proposed-actions planes (ADR-0169 D12; ENG-2632).
+//
+// The action executor (premium actions/, ADR-0169 D2, D10) is the one place a
+// proposed action is recorded, routed for approval, dispatched and settled.
+// These two services are its transport: nothing here proposes, routes or
+// cancels on its own — every RPC calls the same Executor the in-process
+// callers (studies, monitors, pipelines) use.
+//
+// ActionsPlane is mounted on the operator plane via Registry.AddGRPCService,
+// behind the same operator auth as everything else. Its reads follow the
+// naming rule (List*/Get*). Its commands need the Operator role, a command_id
+// and a reason; they run through the audited operator mutation lane and are
+// idempotent on command_id. Approving and rejecting stay on the approval hub
+// (OperatorConsole AnswerApproval): this plane lists what a person may answer,
+// it never answers.
+//
+// AgentActions is mounted on the AGENT plane (Registry.AddAgentGRPCService):
+// the caller is the principal the kernel seeded from x-agent-id, never a
+// request field. An agent proposes; it can read and cancel only what it
+// proposed. An agent's proposal carries no lineage of its own, so it counts as
+// outside content and never runs automatically.
+syntax = "proto3";
+
+package cambrian.premium.actions;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/actions;actionspb";
+
+import "google/protobuf/timestamp.proto";
+
+service ActionsPlane {
+  // ListActionsToApprove lists the pending approval items of actions the
+  // caller may answer, oldest first: per-action approvals and second-channel
+  // checks. The hub decides who may answer (rules, the approver fence, agents
+  // never). Open to every signed-in person; each sees only their own items.
+  rpc ListActionsToApprove(ListActionsToApproveRequest) returns (ListActionsToApproveResponse);
+
+  // GetAction returns one action with its state read from the core action
+  // record. Operator-only: the full payload is other people's business.
+  // NotFound for an unknown key.
+  rpc GetAction(GetActionRequest) returns (Action);
+
+  // ProposeAction records a proposed action as the calling person and asks
+  // for the authority it needs. It never dispatches. Proposing the same action
+  // again returns the first proposal (created = false). Operator command.
+  rpc ProposeAction(ProposeActionRequest) returns (ProposeActionResponse);
+
+  // CancelAction withdraws an action before dispatch, with its pending
+  // approval and second-channel check. FailedPrecondition once it is
+  // dispatched. Operator command.
+  rpc CancelAction(CancelActionRequest) returns (CancelActionResponse);
+}
+
+service AgentActions {
+  // ProposeAction records a proposed action as the calling agent.
+  rpc ProposeAction(AgentProposeActionRequest) returns (ProposeActionResponse);
+
+  // GetAction returns an action the calling agent proposed. NotFound for any
+  // other key, known or not.
+  rpc GetAction(GetActionRequest) returns (Action);
+
+  // CancelAction withdraws an action the calling agent proposed, before
+  // dispatch. NotFound for any other key.
+  rpc CancelAction(AgentCancelActionRequest) returns (CancelActionResponse);
+}
+
+// ---------------------------------------------------------------------------
+// shared shapes
+// ---------------------------------------------------------------------------
+
+// ActionTarget names the object the action is about and the system and kind
+// of the record to change. The executor resolves it through confirmed
+// identity links only (ADR-0169 D6).
+message ActionTarget {
+  // subject is the scoped entity id of the object the action is about.
+  string subject = 1;
+  // system is the target system's logical source id.
+  string system = 2;
+  // kind is the object kind of the target system's record.
+  string kind = 3;
+}
+
+// ResolvedTarget is the target record the executor resolved; it is part of
+// what the approver approves.
+message ResolvedTarget {
+  string system = 1;
+  string record_id = 2;
+  string kind = 3;
+  // version is the evidence id of the record's newest current value.
+  string version = 4;
+  google.protobuf.Timestamp version_at = 5;
+  // via is the confirmed identity link that reached the record ("" when the
+  // subject is itself the record).
+  string via = 6;
+}
+
+// RiskAssessment is what the risk rule decided (ADR-0169 D4, D8).
+message RiskAssessment {
+  // level is low, medium or high.
+  string level = 1;
+  // automatic: it may run without a person approving this execution.
+  bool automatic = 2;
+  bool second_channel = 3;
+  bool irreversible = 4;
+  bool sensitive = 5;
+  // outside lists the outside-content source classes in the lineage.
+  repeated string outside = 6;
+  // provenance_unknown: the proposal named no lineage, so it was treated as
+  // outside content.
+  bool provenance_unknown = 7;
+  repeated string reasons = 8;
+}
+
+// Action is one proposed action and where it stands.
+message Action {
+  // key is the deterministic action key (the core ActionRecord key and the
+  // idempotency key of every connector call).
+  string key = 1;
+  string namespace = 2;
+  // type is the declared action type "<id>@<version>".
+  string type = 3;
+  string operation = 4;
+  ActionTarget target = 5;
+  ResolvedTarget resolved_target = 6;
+  // payload_json is the operation's parameters (a JSON object).
+  string payload_json = 7;
+  string payload_hash = 8;
+  repeated string evidence = 9;
+  string decision_objective = 10;
+  string origin = 11;
+  // proposed_by and beneficiary are principal strings (kind:id).
+  string proposed_by = 12;
+  string agent_id = 13;
+  string beneficiary = 14;
+  repeated string recipients = 15;
+  double volume = 16;
+  double cost = 17;
+  string currency = 18;
+  string standing = 19;
+  // state is the action lifecycle state (ADR-0169 D5).
+  string state = 20;
+  string detail = 21;
+  string approval_id = 22;
+  string standing_id = 23;
+  string second_channel_id = 24;
+  // capability is the connector operation's capability class (D10); claim is
+  // what may be said about duplicates under it.
+  string capability = 25;
+  string claim = 26;
+  RiskAssessment assessment = 27;
+  int32 attempts = 28;
+  google.protobuf.Timestamp created_at = 29;
+  google.protobuf.Timestamp updated_at = 30;
+}
+
+// ActionToApprove is one pending approval item of an action.
+message ActionToApprove {
+  string approval_id = 1;
+  // class is the approval class: the per-action approval or the
+  // second-channel check.
+  string class = 2;
+  string action_key = 3;
+  string action_type = 4;
+  ResolvedTarget target = 5;
+  // preview is the bounded payload preview the hub item carries.
+  string preview = 6;
+  string claim = 7;
+  repeated string reasons = 8;
+  google.protobuf.Timestamp raised_at = 9;
+  google.protobuf.Timestamp expires_at = 10;
+}
+
+// ProposalFields are the fields of a proposal both planes take. Who proposes
+// it and for whom are never request fields: the plane derives them from the
+// authenticated caller.
+message ProposalFields {
+  string namespace = 1;
+  // type is the declared action type "<id>@<version>".
+  string type = 2;
+  // operation picks one of the type's operations ("" for its only one).
+  string operation = 3;
+  ActionTarget target = 4;
+  // payload_json is the operation's parameters (a JSON object).
+  string payload_json = 5;
+  // evidence are ev_<uuid> evidence ids, run-ledger entry ids or study
+  // evidence-record ids the proposal rests on.
+  repeated string evidence = 6;
+  string decision_objective = 7;
+  // origin is the proposer's natural key; same content and origin is the
+  // same action.
+  string origin = 8;
+  repeated string recipients = 9;
+  double volume = 10;
+  double cost = 11;
+  string currency = 12;
+  // standing names a standing authorization to run under, used only when the
+  // risk rule lets the action run without a person.
+  string standing = 13;
+}
+
+// ---------------------------------------------------------------------------
+// requests and responses
+// ---------------------------------------------------------------------------
+
+message ListActionsToApproveRequest {}
+
+message ListActionsToApproveResponse {
+  repeated ActionToApprove items = 1;
+}
+
+message GetActionRequest {
+  string action_key = 1;
+}
+
+message ProposeActionRequest {
+  string command_id = 1;
+  string reason = 2;
+  ProposalFields proposal = 3;
+  // lineage adds source classes the inputs came from to the person's own
+  // ("operator"); it can only add, never remove.
+  repeated string lineage = 4;
+  // sources are the connected sources (logical source ids) the ingested
+  // inputs came from; they count as trusted only when every one is a
+  // declared system of record.
+  repeated string sources = 5;
+}
+
+message AgentProposeActionRequest {
+  ProposalFields proposal = 1;
+}
+
+message ProposeActionResponse {
+  Action action = 1;
+  // created is false when the same action was proposed before.
+  bool created = 2;
+  // deduped: this command_id already ran; action is the action as it stands.
+  bool deduped = 3;
+}
+
+message CancelActionRequest {
+  string command_id = 1;
+  string reason = 2;
+  string action_key = 3;
+}
+
+message AgentCancelActionRequest {
+  string action_key = 1;
+  string reason = 2;
+}
+
+message CancelActionResponse {
+  Action action = 1;
+  bool deduped = 2;
+}
