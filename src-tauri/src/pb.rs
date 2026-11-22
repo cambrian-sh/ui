@@ -100,6 +100,17 @@ pub mod org {
 /// The capability the kernel advertises when the org-directory plugin is active.
 pub const ORG_DIRECTORY_CAPABILITY: &str = "org-directory";
 
+/// ADR-0168 D9 (ENG-2638): the premium Today queue plane (`TodayPlane`), mounted
+/// by the reactive plugin on the same kernel server. Compiled in unconditionally
+/// like every premium plane here; the Today page is gated on
+/// [`TODAY_CAPABILITY`]. Called by `today.rs`.
+pub mod today {
+    tonic::include_proto!("cambrian.premium.today");
+}
+
+/// The capability the kernel advertises once the Today queue is served.
+pub const TODAY_CAPABILITY: &str = "today-queue";
+
 /// The capability the kernel advertises when the access-policy plugin is active.
 /// The UI renders the policy console only when the handshake carries it
 /// (ADR-0082 D2: the kernel forwards plugin capabilities without interpreting

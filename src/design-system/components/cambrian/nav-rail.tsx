@@ -22,6 +22,7 @@ import {
   Sparkles,
   Workflow,
   FileText,
+  Sun,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/design-system/lib/utils";
@@ -81,6 +82,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     entries: [
       { path: "/chat", label: "Chat", icon: MessagesSquare, forMembers: true },
       { path: "/inbox", label: "Inbox", icon: Inbox, count: "inbox", forMembers: true },
+      // ADR-0168 D9 (ENG-2638): the person's monitor items and waiting approvals.
+      { path: "/today", label: "Today", icon: Sun, requires: "today-queue", forMembers: true },
       { path: "/tasks", label: "Tasks", icon: Network, count: "tasks" },
     ],
   },

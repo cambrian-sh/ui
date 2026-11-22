@@ -3,6 +3,7 @@
 import * as t from './types';
 import { createAccountsMock } from './accounts-mock';
 import { createHierarchyMock } from './hierarchy-mock';
+import { createTodayMock } from './today-mock';
 import type { IPC as RealIPC } from './client';
 import * as fx from './mock-fixtures';
 import { ago } from './mock-fixtures';
@@ -2083,7 +2084,7 @@ class MockIPC {
   }
 }
 
-export const ipc = Object.assign(new MockIPC(), createAccountsMock(), createHierarchyMock());
+export const ipc = Object.assign(new MockIPC(), createAccountsMock(), createHierarchyMock(), createTodayMock());
 
 // Development (not unit tests): start from the populated sample workspace, or
 // the edge-state scenario chosen in localStorage / ?scenario= (mock-fixtures).

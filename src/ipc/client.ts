@@ -15,12 +15,15 @@ import { invoke } from '@tauri-apps/api/core';
 import * as t from './types';
 import { accountsClient } from './accounts-client';
 import { hierarchyClient } from './hierarchy-client';
+import { todayClient } from './today-client';
 
 export const ipc = {
   // Accounts plane (ADR-0141, capability `accounts`): ipc/accounts-client.ts.
   ...accountsClient,
   // ADR-0142 stage 2 (premium, capability org-directory): src-tauri/src/org.rs.
   ...hierarchyClient,
+  // ADR-0168 D9 (premium, capability today-queue): src-tauri/src/today.rs.
+  ...todayClient,
 
   // ----- 9 existing Tauri commands (per ui/src-tauri/src/lib.rs) -----
 

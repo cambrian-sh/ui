@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WatchRouteImport } from './routes/watch'
 import { Route as ToolsRouteImport } from './routes/tools'
+import { Route as TodayRouteImport } from './routes/today'
 import { Route as TelegramRouteImport } from './routes/telegram'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -42,6 +43,11 @@ const WatchRoute = WatchRouteImport.update({
 const ToolsRoute = ToolsRouteImport.update({
   id: '/tools',
   path: '/tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TodayRoute = TodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TelegramRoute = TelegramRouteImport.update({
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/telegram': typeof TelegramRoute
+  '/today': typeof TodayRoute
   '/tools': typeof ToolsRoute
   '/watch': typeof WatchRoute
   '/integrations/$systemId': typeof IntegrationsSystemIdRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/telegram': typeof TelegramRoute
+  '/today': typeof TodayRoute
   '/tools': typeof ToolsRoute
   '/watch': typeof WatchRoute
   '/integrations/$systemId': typeof IntegrationsSystemIdRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/telegram': typeof TelegramRoute
+  '/today': typeof TodayRoute
   '/tools': typeof ToolsRoute
   '/watch': typeof WatchRoute
   '/integrations/$systemId': typeof IntegrationsSystemIdRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/telegram'
+    | '/today'
     | '/tools'
     | '/watch'
     | '/integrations/$systemId'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/telegram'
+    | '/today'
     | '/tools'
     | '/watch'
     | '/integrations/$systemId'
@@ -307,6 +318,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/telegram'
+    | '/today'
     | '/tools'
     | '/watch'
     | '/integrations/$systemId'
@@ -334,6 +346,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SkillsRoute: typeof SkillsRoute
   TelegramRoute: typeof TelegramRoute
+  TodayRoute: typeof TodayRoute
   ToolsRoute: typeof ToolsRoute
   WatchRoute: typeof WatchRoute
   IntegrationsSystemIdRoute: typeof IntegrationsSystemIdRoute
@@ -356,6 +369,13 @@ declare module '@tanstack/react-router' {
       path: '/tools'
       fullPath: '/tools'
       preLoaderRoute: typeof ToolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/today': {
+      id: '/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof TodayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/telegram': {
@@ -534,6 +554,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SkillsRoute: SkillsRoute,
   TelegramRoute: TelegramRoute,
+  TodayRoute: TodayRoute,
   ToolsRoute: ToolsRoute,
   WatchRoute: WatchRoute,
   IntegrationsSystemIdRoute: IntegrationsSystemIdRoute,

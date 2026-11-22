@@ -81,6 +81,9 @@ pub const COMMANDS: &[&str] = &[
     "op_list_documents",
     "op_match_upload",
     "op_tag_memory",
+    "op_list_today_items",
+    "op_close_today_item",
+    "op_list_monitor_precision",
     "op_get_telemetry_config",
     "op_set_telemetry_config",
     "op_set_telemetry_secret_key",
@@ -902,6 +905,27 @@ pub async fn dispatch(
             }
             let a: A = parse(args)?;
             reply(super::super::op_tag_memory(app.state::<Transport>(), a.doc_id, a.tag, a.add, a.reason).await)
+        }
+        "op_list_today_items" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                include_closed: bool,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_today_items(app.state::<Transport>(), a.include_closed).await)
+        }
+        "op_close_today_item" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                item_id: String,
+                reason: String,
+                note: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_close_today_item(app.state::<Transport>(), a.item_id, a.reason, a.note).await)
+        }
+        "op_list_monitor_precision" => {
+            reply(super::super::op_list_monitor_precision(app.state::<Transport>()).await)
         }
         "op_get_telemetry_config" => {
             reply(super::super::op_get_telemetry_config(app.state::<Transport>()).await)

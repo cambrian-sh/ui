@@ -21,6 +21,7 @@ pub mod state;
 pub mod substrate;
 mod telegram;
 mod telemetry;
+pub mod today;
 pub mod transport;
 #[cfg(all(feature = "dev-bridge", debug_assertions))]
 mod dev_bridge;
@@ -1239,6 +1240,36 @@ async fn op_tag_memory(
 // The token travels one way. There is no command that returns it, and none of these log
 // their arguments — a console that can echo a credential leaks it to the screen, to a
 // recording, and to whatever captures the log.
+
+// ---- Today (premium TodayPlane, capability `today-queue`; ADR-0168 D9, ENG-2638) ----
+//
+// The signed-in person's own items. Approvals listed here are answered with
+// op_answer_approval (the hub), never through this plane.
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_today_items(
+    transport: State<'_, Transport>,
+    include_closed: bool,
+) -> Result<Vec<crate::today::TodayItem>, String> {
+    transport.inner().clone().today_list_items(include_closed).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_close_today_item(
+    transport: State<'_, Transport>,
+    item_id: String,
+    reason: String,
+    note: String,
+) -> Result<crate::today::CloseResult, String> {
+    transport.inner().clone().today_close_item(item_id, reason, note).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_monitor_precision(
+    transport: State<'_, Transport>,
+) -> Result<Vec<crate::today::MonitorPrecision>, String> {
+    transport.inner().clone().today_list_monitor_precision().await
+}
 
 // ---- Settings > Telemetry (premium TelemetryAdmin, capability `telemetry-admin`) ----
 //
@@ -3286,6 +3317,9 @@ pub fn run() {
             op_telegram_set_token,
             op_telegram_clear_token,
             op_telegram_set_enabled,
+            op_list_today_items,
+            op_close_today_item,
+            op_list_monitor_precision,
             op_get_telemetry_config,
             op_set_telemetry_config,
             op_set_telemetry_secret_key,

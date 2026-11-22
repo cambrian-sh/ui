@@ -59,6 +59,7 @@ export const ALL_CAPABILITIES = [
   'substrate-query',
   'links',
   'telemetry-admin',
+  'today-queue',
 ];
 
 // ---------------------------------------------------------------------------

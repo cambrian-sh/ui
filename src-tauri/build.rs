@@ -59,6 +59,10 @@ fn main() {
                 // (units, people, manager edges, mapping rules, SCIM
                 // connections, Keycloak reconcile). Gated on "org-directory".
                 "../proto/org/org_directory.proto",
+                // ADR-0168 D9 (ENG-2638): the premium Today queue plane — each
+                // person's monitor items and the approvals waiting for them.
+                // Gated on "today-queue", reported post-Build.
+                "../proto/today/today.proto",
             ],
             &["../proto"],
         )
@@ -72,6 +76,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../proto/substrate/substrate.proto");
     println!("cargo:rerun-if-changed=../proto/accounts/accounts.proto");
     println!("cargo:rerun-if-changed=../proto/org/org_directory.proto");
+    println!("cargo:rerun-if-changed=../proto/today/today.proto");
 
     tauri_build::build();
 }

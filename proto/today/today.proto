@@ -1,0 +1,143 @@
+// The Today queue plane (ADR-0168 D9; M7-T6, ENG-2517).
+//
+// The queue (premium today/) lists each person's items by reference: the
+// monitor episodes addressed to them and the hub approvals they may answer.
+// This service is its transport on the operator plane, mounted via
+// Registry.AddGRPCService behind the same operator auth as everything else.
+// The caller is the authenticated person; no request names someone else.
+//
+// Every method is open to each signed-in person, who sees only their own
+// items (an Operator sees every monitor's precision). Approvals are answered
+// on the hub (OperatorConsole AnswerApproval), never here. Closing an item is
+// a command: it carries a command_id and a reason, runs through the audited
+// operator mutation lane and is idempotent on command_id.
+syntax = "proto3";
+
+package cambrian.premium.today;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/today;todaypb";
+
+import "google/protobuf/timestamp.proto";
+
+service TodayPlane {
+  // ListTodayItems lists the caller's items: open and cleared monitor items
+  // (closed ones too with include_closed) and the approvals they may answer,
+  // ordered by class, then deadline, then opening.
+  rpc ListTodayItems(ListTodayItemsRequest) returns (ListTodayItemsResponse);
+
+  // CloseTodayItem closes a monitor item with a closing reason. Only the
+  // person it is addressed to, or an Operator. NotFound for an item the
+  // caller may not close; FailedPrecondition for an approval (answer it on
+  // the hub) or an item already closed; InvalidArgument for a reason outside
+  // fixed, false_alarm, cleared_by_itself.
+  rpc CloseTodayItem(CloseTodayItemRequest) returns (CloseTodayItemResponse);
+
+  // ListMonitorPrecision lists each monitor's precision and false-alarm rate
+  // from its closed items, noisiest first: the monitors the caller owns, or
+  // every monitor for an Operator.
+  rpc ListMonitorPrecision(ListMonitorPrecisionRequest) returns (ListMonitorPrecisionResponse);
+}
+
+message ListTodayItemsRequest {
+  bool include_closed = 1;
+  // limit bounds each kind's rows; 0 = no bound.
+  int32 limit = 2;
+}
+
+message ListTodayItemsResponse {
+  repeated TodayItem items = 1;
+}
+
+// TodayItem is one item. kind is monitor_episode or approval; ref is the
+// episode id or the approval id it refers to.
+message TodayItem {
+  string id = 1;
+  string kind = 2;
+  string ref = 3;
+  string person = 4;
+  string title = 5;
+  string object_id = 6;
+  // class is safety_legal, verified_breach, other or data_quality.
+  string class = 7;
+  RankInputs rank = 8;
+  repeated string evidence = 9;
+  // rule is rule@version; monitor_id and monitor_version name the monitor
+  // version that last evaluated the item.
+  string rule = 10;
+  string monitor_id = 11;
+  int32 monitor_version = 12;
+  // state: open, updated, escalated, cleared, closed (monitor items) or the
+  // approval's state.
+  string state = 13;
+  bool cannot_check = 14;
+  repeated Reason reasons = 15;
+  google.protobuf.Timestamp opened_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+  google.protobuf.Timestamp closed_at = 18;
+  string closed_by = 19;
+  string close_reason = 20;
+}
+
+// RankInputs are what ranking reads within a class; an unstated input is
+// absent, never a default number. loss_status is not_estimated unless a
+// declared method estimated the loss.
+message RankInputs {
+  google.protobuf.Timestamp deadline = 1;
+  Estimate loss = 2;
+  string loss_status = 3;
+  optional double confidence = 4;
+  string actionability = 5;
+}
+
+message Estimate {
+  double value = 1;
+  double low = 2;
+  double high = 3;
+  string method = 4;
+}
+
+// Reason is why an item cannot be checked (a rule input missing, stale,
+// closed to the monitor, or failed).
+message Reason {
+  string kind = 1;
+  string input = 2;
+  string detail = 3;
+}
+
+message CloseTodayItemRequest {
+  string item_id = 1;
+  // reason: fixed, false_alarm or cleared_by_itself.
+  string reason = 2;
+  // command_id makes the command idempotent; note is the audit reason.
+  string command_id = 3;
+  string note = 4;
+}
+
+message CloseTodayItemResponse {
+  TodayItem item = 1;
+  // deduped: the command_id was seen before; nothing changed this time.
+  bool deduped = 2;
+}
+
+message ListMonitorPrecisionRequest {
+  // monitor_id narrows to one monitor; empty = all the caller may see.
+  string monitor_id = 1;
+}
+
+message ListMonitorPrecisionResponse {
+  repeated MonitorPrecision monitors = 1;
+}
+
+message MonitorPrecision {
+  string monitor_id = 1;
+  string owner = 2;
+  int32 latest_version = 3;
+  int32 closed = 4;
+  int32 fixed = 5;
+  int32 false_alarm = 6;
+  int32 cleared_by_itself = 7;
+  // has_data is false with nothing closed: the rates are then undefined.
+  bool has_data = 8;
+  double precision = 9;
+  double false_alarm_rate = 10;
+}
