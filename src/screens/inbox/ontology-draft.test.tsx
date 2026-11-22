@@ -178,3 +178,41 @@ describe('ontology_change approvals: the full draft', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+// ENG-2687: ok=true with a refusal means the answer landed but its effect failed.
+describe('approval answers whose effect failed', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    projectionStore.getState().reset();
+    vi.mocked(ipc.getOntologyDraft).mockResolvedValue(structuredClone(ONTOLOGY_DRAFT));
+  });
+
+  it('shows "approved, but applying it failed" with the kernel text', async () => {
+    vi.mocked(ipc.answerApproval).mockResolvedValueOnce({
+      ok: true,
+      deduped: false,
+      state: 'approved',
+      refusal: 'batch commit refused: namespace moved',
+      standing_id: '',
+    });
+    seed('operator', ['substrate-query', 'addressed-approvals']);
+    render(<InboxConsole />);
+    const d = await openDraft();
+    fireEvent.change(d.getByLabelText('Reason'), { target: { value: REASON } });
+    fireEvent.click(d.getByRole('button', { name: 'Approve and apply' }));
+    expect(
+      await screen.findByText('Approved, but applying it failed: batch commit refused: namespace moved'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was decided/)).not.toBeInTheDocument();
+  });
+
+  it('shows nothing extra when the approval applied', async () => {
+    seed('operator', ['substrate-query', 'addressed-approvals']);
+    render(<InboxConsole />);
+    const d = await openDraft();
+    fireEvent.change(d.getByLabelText('Reason'), { target: { value: REASON } });
+    fireEvent.click(d.getByRole('button', { name: 'Approve and apply' }));
+    await waitFor(() => expect(ipc.answerApproval).toHaveBeenCalled());
+    expect(screen.queryByText(/applying it failed/)).not.toBeInTheDocument();
+  });
+});

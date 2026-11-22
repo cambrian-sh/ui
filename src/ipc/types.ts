@@ -486,7 +486,12 @@ export interface AnswerApprovalResult {
   ok: boolean;
   deduped: boolean;
   state: string;
-  /** Why ok=false: not an addressee, already resolved, standing not allowed… */
+  /**
+   * ok=false: why the answer was refused (not an addressee, already resolved…).
+   * ok=true: when set, the answer was recorded but applying what it approved
+   * failed (e.g. a refused knowledge batch commit) — show it as
+   * "approved, but applying it failed".
+   */
   refusal: string;
   standing_id: string;
 }

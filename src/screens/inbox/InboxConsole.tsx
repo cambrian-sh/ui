@@ -54,6 +54,10 @@ export function InboxConsole() {
   const resolve = useMutation(ipc.resolveHITL);
   const answer = useMutation(ipc.answerApproval);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // ok=true with a refusal: the answer was recorded but applying what it
+  // approved failed (e.g. a refused knowledge batch commit). Shown apart
+  // from a refusal because the decision itself did land (ENG-2687).
+  const [effectFailed, setEffectFailed] = useState<string | null>(null);
   // ADR-0142: per-item "approve always" (a standing approval) choice.
   const [standing, setStanding] = useState<Record<string, boolean>>({});
   const caps = useStore(projectionStore, (s) => s.state?.capabilities ?? []);
@@ -79,6 +83,7 @@ export function InboxConsole() {
 
   const decideHitl = async (id: string, approve: boolean, reason: string) => {
     setRefusal(null);
+    setEffectFailed(null);
     if (addressed) {
       // The kernel authorises the answer against the item's rule (ADR-0142 D11).
       const r = await answer.mutate({
@@ -89,6 +94,7 @@ export function InboxConsole() {
         reason,
       });
       if (r && !r.ok) setRefusal(r.refusal || 'The kernel refused the answer.');
+      else if (r && r.ok && r.refusal) setEffectFailed(r.refusal);
     } else {
       await resolve.mutate({ intervention_id: id, approve, reason });
     }
@@ -130,6 +136,15 @@ export function InboxConsole() {
           <ErrorState
             reason={(resolve.error ?? answer.error ?? refusal ?? inbox.error) as string}
             whatToDo="Nothing was decided. Try again; the item stays here until the kernel confirms it."
+          />
+        </div>
+      )}
+
+      {effectFailed && (
+        <div className="pb-3">
+          <ErrorState
+            reason={`Approved, but applying it failed: ${effectFailed}`}
+            whatToDo="Your answer was recorded and the item is closed. Fix the cause, then raise the change again."
           />
         </div>
       )}
