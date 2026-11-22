@@ -4,7 +4,7 @@
 // not see, so an absent section is absent, not hidden. Every value, link and
 // timeline entry keeps its evidence id: the receipt is one click away.
 
-import type { ObjectConformance, ObjectLink, ObjectPage, ObjectValue } from '@/ipc/types';
+import type { ObjectConformance, ObjectLink, ObjectModelValue, ObjectPage, ObjectValue } from '@/ipc/types';
 
 function shortTime(iso: string): string {
   return iso ? iso.replace('T', ' ').replace(/(\.\d+)?Z$/, 'Z') : '';
@@ -26,6 +26,25 @@ function Value({ value, onSelectEntity }: { value: ObjectValue; onSelectEntity: 
 }
 
 /** The stored unit beside a value (ADR-0161 D2); nothing when none is declared. */
+// A model use's recorded answer (ADR-0165 D13): the score only when the model
+// answered; the fallback rule's answer as such; "cannot check" never a number.
+function ModelAnswer({ v }: { v: ObjectModelValue }) {
+  let answer: string;
+  if (v.mode === 'model' && v.score != null) {
+    answer = String(Number(v.score.toPrecision(4)));
+  } else if (v.mode === 'fallback' && v.fallback_answer != null) {
+    answer = `fallback rule ${v.fallback_rule}: ${v.fallback_answer ? 'true' : 'false'}`;
+  } else {
+    answer = 'cannot check';
+  }
+  return (
+    <span className="font-mono text-[12.5px] text-[var(--fg-primary)]" data-mode={v.mode}>
+      {answer}
+      {v.stale && <span className="ml-2 text-[11.5px] text-[var(--fg-warning,var(--fg-muted))]">stale</span>}
+    </span>
+  );
+}
+
 function Unit({ unit }: { unit?: string }) {
   if (!unit) return null;
   return <span className="ml-1 font-mono text-[11.5px] text-[var(--fg-muted)]">{unit}</span>;
@@ -194,6 +213,41 @@ export function ObjectCard({
           </table>
         )}
       </section>
+
+      {(page.model_values?.length ?? 0) > 0 && (
+        <section aria-label="Model answers" className="flex flex-col gap-2">
+          <h3 className="type-section-title text-[var(--fg-primary)]">Model answers</h3>
+          <p className="text-[11.5px] text-[var(--fg-muted)]">
+            The latest recorded answer of each model use about this object. Read from the prediction
+            records, never recomputed here.
+          </p>
+          <table className="w-full text-left text-[12.5px]" aria-label="Model answers">
+            <thead className="text-[11.5px] text-[var(--fg-muted)]">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Use</th>
+                <th className="py-1 pr-3 font-normal">Answer</th>
+                <th className="py-1 pr-3 font-normal">Model</th>
+                <th className="py-1 font-normal">Scored</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.model_values!.map((v) => (
+                <tr key={v.use} className="align-top">
+                  <td className="py-1 pr-3 font-mono text-[var(--fg-muted)]">{v.use}</td>
+                  <td className="py-1 pr-3">
+                    <ModelAnswer v={v} />
+                    {v.reasons.length > 0 && (
+                      <div className="mt-0.5 text-[11.5px] text-[var(--fg-muted)]">{v.reasons.join('; ')}</div>
+                    )}
+                  </td>
+                  <td className="py-1 pr-3 font-mono text-[var(--fg-muted)]">{v.ref || v.model}</td>
+                  <td className="py-1 text-[var(--fg-muted)]">{shortTime(v.scored_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {(page.extra_properties?.length ?? 0) > 0 && (
         <section aria-label="Undeclared properties" className="flex flex-col gap-2">

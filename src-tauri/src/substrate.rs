@@ -605,6 +605,48 @@ pub struct ObjectPage {
     /// An open kind's undeclared properties, read-only, each fenced kernel-side by
     /// its own classification (ENG-1109). Empty from an older kernel.
     pub extra_properties: Vec<ObjectProperty>,
+    /// The model uses' recorded answers about this object (ADR-0165 D13), fenced
+    /// kernel-side by the model's classification. Empty without models.
+    pub model_values: Vec<ObjectModelValue>,
+}
+
+/// One model use's recorded answer (ADR-0165 D13). `score` only in `model`
+/// mode: a `fallback` answer is the rule's true/false and `cannot_check` is
+/// never a number.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ObjectModelValue {
+    pub r#use: String,
+    pub model: String,
+    pub r#ref: String,
+    pub mode: String,
+    pub score: Option<f64>,
+    pub fallback_rule: String,
+    pub fallback_answer: Option<bool>,
+    pub reasons: Vec<String>,
+    pub scored_at: String,
+    pub recorded_at: String,
+    pub age_seconds: i64,
+    pub stale: bool,
+    pub prediction_id: String,
+}
+
+fn model_value_from_wire(v: pb::substrate::ObjectModelValue) -> ObjectModelValue {
+    ObjectModelValue {
+        r#use: v.r#use,
+        model: v.model,
+        r#ref: v.r#ref,
+        mode: v.mode,
+        score: v.score,
+        fallback_rule: v.fallback_rule,
+        fallback_answer: v.fallback_answer,
+        reasons: v.reasons,
+        scored_at: ts_iso(&v.scored_at),
+        recorded_at: ts_iso(&v.recorded_at),
+        age_seconds: v.age_seconds,
+        stale: v.stale,
+        prediction_id: v.prediction_id,
+    }
 }
 
 fn property_from_wire(p: pb::substrate::ObjectProperty) -> ObjectProperty {
@@ -827,6 +869,7 @@ fn object_from_wire(r: pb::substrate::GetObjectResponse) -> ObjectPage {
         updated_at: ts_iso(&r.updated_at),
         properties: r.properties.into_iter().map(property_from_wire).collect(),
         extra_properties: r.extra_properties.into_iter().map(property_from_wire).collect(),
+        model_values: r.model_values.into_iter().map(model_value_from_wire).collect(),
         lifecycle: r.lifecycle.map(|l| ObjectLifecycle {
             state_predicate: l.state_predicate,
             state: l.state,
@@ -1198,6 +1241,43 @@ mod tests {
     /// GetObject's answer reaches the webview whole: typed values keep their
     /// type, times become RFC-3339, an absent value stays absent, and the link
     /// direction and inverse label survive.
+    /// ADR-0165 D13: model answers keep their mode; a score only where the
+    /// model answered, never for a fallback or cannot-check answer.
+    #[test]
+    fn object_page_maps_model_values() {
+        let t = prost_types::Timestamp { seconds: 1_790_000_000, nanos: 0 };
+        let page = object_from_wire(pb::substrate::GetObjectResponse {
+            entity_id: "customer/C-1".into(),
+            model_values: vec![
+                pb::substrate::ObjectModelValue {
+                    r#use: "churn-risk".into(),
+                    r#ref: "churn@3".into(),
+                    mode: "model".into(),
+                    score: Some(0.82),
+                    scored_at: Some(t),
+                    age_seconds: 60,
+                    ..Default::default()
+                },
+                pb::substrate::ObjectModelValue {
+                    r#use: "upsell".into(),
+                    mode: "cannot_check".into(),
+                    reasons: vec!["no prediction recorded".into()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        assert_eq!(page.model_values.len(), 2);
+        assert_eq!(page.model_values[0].score, Some(0.82));
+        assert_eq!(page.model_values[0].r#ref, "churn@3");
+        assert!(!page.model_values[0].scored_at.is_empty());
+        assert_eq!(page.model_values[1].mode, "cannot_check");
+        assert_eq!(page.model_values[1].score, None);
+        let json = serde_json::to_value(&page.model_values[0]).unwrap();
+        assert_eq!(json["use"], "churn-risk");
+        assert_eq!(json["ref"], "churn@3");
+    }
+
     #[test]
     fn object_page_maps_every_section() {
         use pb::substrate::typed_value::Value;
@@ -1457,6 +1537,7 @@ mod tests {
                     ..Default::default()
                 }],
                 erased_inputs: vec![],
+                model_values: vec![],
             }],
             next_page_token: "next".into(),
             ..Default::default()

@@ -142,6 +142,43 @@ describe('Explore card through GetObject', () => {
     expect(screen.queryByRole('region', { name: 'Undeclared properties' })).toBeNull();
   });
 
+  // ADR-0165 D13 (ENG-2637): model answers show in their own section: a score
+  // only when the model answered, the fallback rule's answer as such, and
+  // "cannot check" never as a number; absent when the kernel sends none.
+  it('shows model answers without turning fallback or cannot check into numbers', async () => {
+    const base = { model: 'churn', fallback_rule: '', reasons: [], recorded_at: '', age_seconds: 60, stale: false, prediction_id: 'p' };
+    vi.mocked(ipc.getObject).mockResolvedValue({
+      ...page,
+      model_values: [
+        { ...base, use: 'churn-risk', ref: 'churn@3', mode: 'model', score: 0.8234, scored_at: '2026-11-22T09:00:00Z' },
+        { ...base, use: 'late-pay', ref: 'pay@1', mode: 'fallback', fallback_rule: 'pay-floor@2', fallback_answer: false,
+          reasons: ['model degraded'], scored_at: '2026-11-22T09:00:00Z' },
+        { ...base, use: 'upsell', ref: '', mode: 'cannot_check', reasons: ['no prediction recorded'], scored_at: '' },
+        { ...base, use: 'old-risk', ref: 'old@1', mode: 'model', score: 0.5, stale: true,
+          reasons: ['answer is 5h0m0s old; the use allows 2h0m0s'], scored_at: '2026-11-22T04:00:00Z' },
+      ],
+    });
+    const { container } = renderPane('order/O-1');
+    const table = await screen.findByRole('table', { name: 'Model answers' });
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('0.8234');
+    expect(rows[0].textContent).toContain('churn@3');
+    expect(rows[1].textContent).toContain('fallback rule pay-floor@2: false');
+    expect(rows[1].textContent).toContain('model degraded');
+    expect(rows[2].textContent).toContain('cannot check');
+    expect(rows[2].textContent).toContain('no prediction recorded');
+    expect(rows[2].textContent).not.toMatch(/\d\.\d/);
+    expect(rows[3].textContent).toContain('stale');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('has no model answers section when the kernel sends none', async () => {
+    vi.mocked(ipc.getObject).mockResolvedValue(page);
+    renderPane('order/O-1');
+    await screen.findByRole('table', { name: 'Properties' });
+    expect(screen.queryByRole('table', { name: 'Model answers' })).toBeNull();
+  });
+
   it('falls back to the query-plane card when the entity is not an object', async () => {
     vi.mocked(ipc.getObject).mockResolvedValue(null);
     vi.mocked(ipc.listKnowledgeEntities).mockResolvedValue([

@@ -3509,6 +3509,32 @@ export interface ObjectPage {
    * older kernel.
    */
   extra_properties?: ObjectProperty[];
+  /**
+   * The model uses' recorded answers about this object (ADR-0165 D13), already
+   * fenced kernel-side by the model's classification. Absent without models.
+   */
+  model_values?: ObjectModelValue[];
+}
+
+/**
+ * One model use's recorded answer (ADR-0165 D13). `score` is set only in
+ * `model` mode; a `fallback` answer is the pinned rule's true/false; and
+ * `cannot_check` is never a number.
+ */
+export interface ObjectModelValue {
+  use: string;
+  model: string;
+  ref: string;
+  mode: 'model' | 'fallback' | 'cannot_check' | string;
+  score?: number | null;
+  fallback_rule: string;
+  fallback_answer?: boolean | null;
+  reasons: string[];
+  scored_at: string;
+  recorded_at: string;
+  age_seconds: number;
+  stale: boolean;
+  prediction_id: string;
 }
 
 // ── The identity plane's review lane (contract 0098) ──────────────────────

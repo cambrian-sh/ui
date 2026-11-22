@@ -409,6 +409,8 @@ message ObjectRow {
   // As-of lists only: the inputs the view admitted at T for this object that
   // have since been erased (ADR-0161 D12). The list is exact except there.
   repeated ObjectErasedInput erased_inputs = 3;
+  // As GetObjectResponse.model_values, for this listed object.
+  repeated ObjectModelValue model_values = 4;
 }
 
 // ObjectErasedInput is one erased input of an as-of answer (ADR-0161 D12,
@@ -642,6 +644,10 @@ message GetObjectResponse {
   // T (source S)". Each shown only to a caller who may read the clearing row;
   // never what makes an object exist. An older kernel sends none.
   repeated ObjectCleared cleared = 18;
+  // The recorded answers of the model uses that serve this object, as the
+  // caller may see them (ADR-0165 D13): never what makes an object exist. An
+  // older kernel or a deployment without models sends none.
+  repeated ObjectModelValue model_values = 19;
 }
 
 // ── The batched point-in-time read (ADR-0161 D6 revision 4; core
@@ -709,6 +715,9 @@ message ObjectsBatchItem {
   // D12). A pair whose every readable input was erased is found with only
   // this report.
   repeated ObjectErasedInput erased_inputs = 10;
+  // As GetObjectResponse.model_values, evaluated at this pair's T (only
+  // answers scored and recorded by T). Found items only.
+  repeated ObjectModelValue model_values = 11;
 }
 
 message GetObjectsAsOfResponse {
@@ -722,6 +731,37 @@ message GetObjectsAsOfResponse {
   repeated ObjectsBatchItem items = 4;
   // "" = last page.
   string next_page_token = 5;
+}
+
+// ObjectModelValue is one model use's recorded answer about an object
+// (ADR-0165 D13): read from the prediction records, never recomputed by the
+// read, and shown only to a caller whose row fence admits the model.
+message ObjectModelValue {
+  // The serving use, its model, and the answering version as model@number
+  // ("" when nothing was recorded).
+  string use = 1;
+  string model = 2;
+  string ref = 3;
+  // "model" (the model's score) | "fallback" (the pinned fallback rule
+  // answered true or false) | "cannot_check" (nothing could answer; never a
+  // number).
+  string mode = 4;
+  // Set in model mode only.
+  optional double score = 5;
+  // The pinned fallback rule@version; its answer in fallback mode.
+  string fallback_rule = 6;
+  optional bool fallback_answer = 7;
+  // Why the fallback answered, why nothing could be checked, why stale.
+  repeated string reasons = 8;
+  // The time the answer is for, and when it was recorded.
+  google.protobuf.Timestamp scored_at = 9;
+  google.protobuf.Timestamp recorded_at = 10;
+  // Evaluation time (now, or the as-of time) minus scored_at, in seconds.
+  int64 age_seconds = 11;
+  // Older than the use allows, or made by a version that no longer serves.
+  bool stale = 12;
+  // The recorded answer's id (model@version + subject + T).
+  string prediction_id = 13;
 }
 
 // ObjectCleared is a property cleared at the source (ADR-0161 D6): no value.
