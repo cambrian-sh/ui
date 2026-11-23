@@ -55,6 +55,15 @@ service TodayPlane {
   // never rejoins that incident. Only the person the item is addressed to,
   // or an Operator. A command: command_id makes it idempotent.
   rpc UngroupIncidentItem(UngroupIncidentItemRequest) returns (UngroupIncidentItemResponse);
+
+  // GetDecisionFeedback joins each monitor's precision with the outcome
+  // evaluations of the decisions taken on its items, per action type
+  // (ADR-0171 D5, I4): the decision-failure signal and the monitor's
+  // usefulness, a learner that updates only from forecast-carrying decisions
+  // including some chosen out of rank order (D4). The monitors the caller
+  // owns, or every monitor for an Operator; only decisions the caller may
+  // see are counted. Nothing here changes a monitor, rule or model.
+  rpc GetDecisionFeedback(GetDecisionFeedbackRequest) returns (GetDecisionFeedbackResponse);
 }
 
 message ListTodayItemsRequest {
@@ -285,4 +294,74 @@ message MonitorPrecision {
   bool has_data = 8;
   double precision = 9;
   double false_alarm_rate = 10;
+}
+
+message GetDecisionFeedbackRequest {
+  // monitor_id narrows to one monitor; empty = all the caller may see.
+  string monitor_id = 1;
+}
+
+message GetDecisionFeedbackResponse {
+  repeated MonitorFeedback monitors = 1;
+  // action_types tally every decision the caller may see, by action type,
+  // whether or not it came from a monitor item.
+  repeated ActionTypeFeedback action_types = 2;
+  // truncated: the report read its bound of decisions; there may be more.
+  bool truncated = 3;
+}
+
+// DecisionTally counts decisions by their latest evaluation. Only
+// forecast-carrying decisions with a mature, measured evaluation count as
+// checked (better + as + worse + outside).
+message DecisionTally {
+  int32 decisions = 1;
+  int32 no_forecast = 2;
+  int32 provisional = 3;
+  int32 cannot_measure = 4;
+  int32 better_than_forecast = 5;
+  int32 as_forecast = 6;
+  int32 worse_than_forecast = 7;
+  int32 outside_forecast = 8;
+  int32 checked = 9;
+}
+
+// DecisionFailureSignal is ADR-0165's decision-failure kind: of the checked
+// decisions, how many did not come out better than forecast. A report for a
+// person; nothing fires on it.
+message DecisionFailureSignal {
+  string kind = 1;
+  int32 not_helped = 2;
+  int32 checked = 3;
+}
+
+message ActionTypeFeedback {
+  string action_type = 1;
+  DecisionTally tally = 2;
+  DecisionFailureSignal decision_failure = 3;
+}
+
+// LearnerGate is a learner's last update answer (ADR-0171 D4).
+message LearnerGate {
+  string learner = 1;
+  bool declared = 2;
+  bool accepted = 3;
+  // reason says why the update was refused; empty when accepted.
+  string reason = 4;
+  // independent: usable decisions chosen out of rank order.
+  int32 independent = 5;
+  // excluded: decisions the learner may not use (no forecast, not mature,
+  // not measured).
+  int32 excluded = 6;
+}
+
+message MonitorFeedback {
+  MonitorPrecision precision = 1;
+  DecisionTally tally = 2;
+  int32 out_of_rank_order = 3;
+  repeated ActionTypeFeedback by_action_type = 4;
+  // usefulness is the share of checked decisions better than forecast,
+  // set only when the learner's update was accepted (has_usefulness).
+  bool has_usefulness = 5;
+  double usefulness = 6;
+  LearnerGate usefulness_gate = 7;
 }
