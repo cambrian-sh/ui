@@ -63,6 +63,10 @@ fn main() {
                 // person's monitor items and the approvals waiting for them.
                 // Gated on "today-queue", reported post-Build.
                 "../proto/today/today.proto",
+                // ADR-0169 D9 (ENG-2697): the premium proposed-actions plane —
+                // read here for an action's decision records. Gated on
+                // "proposed-actions", reported post-Build.
+                "../proto/actions/actions.proto",
             ],
             &["../proto"],
         )
@@ -77,6 +81,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../proto/accounts/accounts.proto");
     println!("cargo:rerun-if-changed=../proto/org/org_directory.proto");
     println!("cargo:rerun-if-changed=../proto/today/today.proto");
+    println!("cargo:rerun-if-changed=../proto/actions/actions.proto");
 
     tauri_build::build();
 }

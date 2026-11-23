@@ -60,6 +60,7 @@ export const ALL_CAPABILITIES = [
   'links',
   'telemetry-admin',
   'today-queue',
+  'proposed-actions',
 ];
 
 // ---------------------------------------------------------------------------

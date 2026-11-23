@@ -14,6 +14,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import * as t from './types';
 import { accountsClient } from './accounts-client';
+import { actionsClient } from './actions-client';
 import { hierarchyClient } from './hierarchy-client';
 import { todayClient } from './today-client';
 
@@ -24,6 +25,8 @@ export const ipc = {
   ...hierarchyClient,
   // ADR-0168 D9 (premium, capability today-queue): src-tauri/src/today.rs.
   ...todayClient,
+  // ADR-0169 D9 (premium, capability proposed-actions): src-tauri/src/actions.rs.
+  ...actionsClient,
 
   // ----- 9 existing Tauri commands (per ui/src-tauri/src/lib.rs) -----
 

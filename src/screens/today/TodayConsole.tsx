@@ -8,6 +8,7 @@ import { CLOSE_REASONS } from '@/ipc/types-today';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatUnixMs, useCapability, useCommandGate } from '@/lib/useCommandGate';
 import { useKernelQuery } from '@/lib/useKernelQuery';
+import { ACTIONS_CAPABILITY, DecisionRecords, normalizeActionKey } from './DecisionRecords';
 
 /** The capability that decides whether this page exists (ADR-0168 D9). */
 export const TODAY_CAPABILITY = 'today-queue';
@@ -63,13 +64,17 @@ function percent(v: number): string {
  *  - approvals waiting for you, shown by reference and answered on the
  *    approval hub, with the exact preview the hub holds;
  *  - "cannot check" items in their own list;
- *  - the precision of the monitors you own, noisiest first.
+ *  - the precision of the monitors you own, noisiest first;
+ *  - an action's decision records, where the kernel serves actions
+ *    (ADR-0169 D9): looked up by key, or from an action's approval.
  *
  * The list is read, not streamed: it re-reads after every decision instead of
  * removing a row the kernel has not confirmed.
  */
 export function TodayConsole() {
   const available = useCapability(TODAY_CAPABILITY);
+  const actions = useCapability(ACTIONS_CAPABILITY);
+  const [decisionKey, setDecisionKey] = useState('');
   // Every Today command is the person's own: open to every role.
   const gate = useCommandGate('work your Today items', { selfService: true });
 
@@ -156,6 +161,7 @@ export function TodayConsole() {
       error={errors[item.id] ?? null}
       onClose={(reason, note) => void close(item, reason, note)}
       onAnswer={(approve, reason) => void answer(item, approve, reason)}
+      onShowDecision={actions ? setDecisionKey : undefined}
     />
   );
 
@@ -190,6 +196,8 @@ export function TodayConsole() {
         )}
 
         <PrecisionTable rows={precision.data ?? []} error={precision.error ? errorMessage(precision.error) : null} />
+
+        {actions && <DecisionRecords actionKey={decisionKey} onLookup={setDecisionKey} />}
       </div>
     </ScrollArea>
   );
@@ -203,11 +211,15 @@ interface TodayItemCardProps {
   error: string | null;
   onClose: (reason: CloseReason, note: string) => void;
   onAnswer: (approve: boolean, reason: string) => void;
+  /** Look up the decision records of the action an approval is for; absent where actions are not served. */
+  onShowDecision?: (actionKey: string) => void;
 }
 
 /** One item: the grounds on the card, and the one action it takes. */
-export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer }: TodayItemCardProps) {
+export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, onShowDecision }: TodayItemCardProps) {
   const isApproval = item.kind === 'approval';
+  // An action's approval names the action as `action/<key>` (the hub object).
+  const actionKey = isApproval && item.object_id.startsWith('action/') ? normalizeActionKey(item.object_id) : '';
   const reasonGate = useReasonGate();
   const [closeReason, setCloseReason] = useState<CloseReason | ''>('');
   const [note, setNote] = useState('');
@@ -235,6 +247,19 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer }:
               <Link to="/knowledge" search={{ tab: undefined, entity: item.object_id, receipt: undefined }} className="underline underline-offset-4 hover:text-[var(--fg-primary)]">
                 {item.object_id}
               </Link>
+            </dd>
+          </>
+        )}
+        {actionKey && (
+          <>
+            <dt>Action</dt>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="break-all font-mono text-[11.5px]">{actionKey}</span>
+              {onShowDecision && (
+                <Button size="sm" variant="secondary" onClick={() => onShowDecision(actionKey)}>
+                  Decision record
+                </Button>
+              )}
             </dd>
           </>
         )}

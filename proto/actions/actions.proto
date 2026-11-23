@@ -48,6 +48,14 @@ service ActionsPlane {
   // approval and second-channel check. FailedPrecondition once it is
   // dispatched. Operator command.
   rpc CancelAction(CancelActionRequest) returns (CancelActionResponse);
+
+  // ListDecisionRecords returns the decision records of one action, oldest
+  // first: why it was chosen, what it should bring and by when, and the
+  // frozen do-nothing forecast (ADR-0169 D9). Open to every signed-in
+  // person; each record is read through its approval fence (A1), so a
+  // person who may not see the approved payload sees none of it. An
+  // unknown key and a hidden record answer the same: an empty list.
+  rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
 }
 
 service AgentActions {
@@ -61,6 +69,11 @@ service AgentActions {
   // CancelAction withdraws an action the calling agent proposed, before
   // dispatch. NotFound for any other key.
   rpc CancelAction(AgentCancelActionRequest) returns (CancelActionResponse);
+
+  // ListDecisionRecords returns the decision records of an action the
+  // calling agent proposed, through the same approval fence as for a
+  // person. NotFound for any other key.
+  rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +265,70 @@ message ExpectedOutcome {
   string better = 8;
 }
 
+// ForecastResult is one result of the do-nothing forecast's method run.
+message ForecastResult {
+  string name = 1;
+  // value_json is the result's value as JSON (a number for a point
+  // forecast).
+  string value_json = 2;
+  // has_estimate: the result carries an uncertainty interval.
+  bool has_estimate = 3;
+  // kind is the uncertainty kind, interval its type ("prediction", ...),
+  // coverage its nominal coverage, lower and upper its bounds.
+  string kind = 4;
+  string interval = 5;
+  double coverage = 6;
+  double lower = 7;
+  double upper = 8;
+}
+
+// FrozenForecast is the do-nothing forecast as admitted at approval.
+message FrozenForecast {
+  // method is "id@version" of the method whose results these are.
+  string method = 1;
+  string citation_id = 2;
+  string computation_id = 3;
+  string stamp_key = 4;
+  // generation is the environment generation the run ran in;
+  // validation_report the document of the report that made it
+  // decision-grade there.
+  string generation = 5;
+  string validation_report = 6;
+  repeated ForecastResult results = 7;
+  google.protobuf.Timestamp computed_at = 8;
+}
+
+// DecisionRecord is one decision: an action approved under one authority
+// (ADR-0169 D9). Frozen once written.
+message DecisionRecord {
+  string id = 1;
+  string action_key = 2;
+  string namespace = 3;
+  string action_type = 4;
+  // approval_id or standing_id is the authority it was approved under;
+  // decided_by who decided ("standing:<id>" for a standing authorization).
+  string approval_id = 5;
+  string standing_id = 6;
+  string decided_by = 7;
+  google.protobuf.Timestamp decided_at = 8;
+  // objective is the decision objective record id.
+  string objective = 9;
+  // options are every option considered (the action, the stated
+  // alternatives, doing nothing); choice is the one chosen.
+  repeated DecisionOption options = 10;
+  string choice = 11;
+  repeated string evidence = 12;
+  ExpectedOutcome expected = 13;
+  // forecast is the frozen do-nothing forecast; unset when none could be
+  // admitted, and then no_forecast says why and learning_excluded is set.
+  FrozenForecast forecast = 14;
+  string no_forecast = 15;
+  bool learning_excluded = 16;
+  // missing lists the parts the proposer did not state.
+  repeated string missing = 17;
+  google.protobuf.Timestamp created_at = 18;
+}
+
 // ---------------------------------------------------------------------------
 // requests and responses
 // ---------------------------------------------------------------------------
@@ -305,4 +382,12 @@ message AgentCancelActionRequest {
 message CancelActionResponse {
   Action action = 1;
   bool deduped = 2;
+}
+
+message ListDecisionRecordsRequest {
+  string action_key = 1;
+}
+
+message ListDecisionRecordsResponse {
+  repeated DecisionRecord records = 1;
 }

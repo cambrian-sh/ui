@@ -111,6 +111,17 @@ pub mod today {
 /// The capability the kernel advertises once the Today queue is served.
 pub const TODAY_CAPABILITY: &str = "today-queue";
 
+/// ADR-0169 D9 (ENG-2697): the premium proposed-actions plane (`ActionsPlane`),
+/// mounted by the actions plugin on the same kernel server. Compiled in
+/// unconditionally like every premium plane here; its views are gated on
+/// [`ACTIONS_CAPABILITY`]. Called by `actions.rs`.
+pub mod actions {
+    tonic::include_proto!("cambrian.premium.actions");
+}
+
+/// The capability the kernel advertises once the action executor is built.
+pub const ACTIONS_CAPABILITY: &str = "proposed-actions";
+
 /// The capability the kernel advertises when the access-policy plugin is active.
 /// The UI renders the policy console only when the handshake carries it
 /// (ADR-0082 D2: the kernel forwards plugin capabilities without interpreting

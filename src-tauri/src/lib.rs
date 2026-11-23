@@ -5,6 +5,7 @@
 //! client (`transport`), and the Tauri command/event bridge to the webview.
 
 pub mod accounts;
+pub mod actions;
 pub mod attention;
 pub mod emit_coalesce;
 mod ingress_studio;
@@ -1269,6 +1270,19 @@ async fn op_list_monitor_precision(
     transport: State<'_, Transport>,
 ) -> Result<Vec<crate::today::MonitorPrecision>, String> {
     transport.inner().clone().today_list_monitor_precision().await
+}
+
+// ---- Decision records (premium ActionsPlane, capability `proposed-actions`; ADR-0169 D9, ENG-2697) ----
+//
+// Why an action was chosen, read as the signed-in person through each record's
+// approval fence: a person who may not see the approved payload gets none.
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_decision_records(
+    transport: State<'_, Transport>,
+    action_key: String,
+) -> Result<Vec<crate::actions::DecisionRecord>, String> {
+    transport.inner().clone().actions_list_decision_records(action_key).await
 }
 
 // ---- Settings > Telemetry (premium TelemetryAdmin, capability `telemetry-admin`) ----
@@ -3320,6 +3334,7 @@ pub fn run() {
             op_list_today_items,
             op_close_today_item,
             op_list_monitor_precision,
+            op_list_decision_records,
             op_get_telemetry_config,
             op_set_telemetry_config,
             op_set_telemetry_secret_key,
