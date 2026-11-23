@@ -1257,6 +1257,21 @@ async fn op_list_today_items(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+async fn op_get_incident(transport: State<'_, Transport>, incident_id: String) -> Result<crate::today::Incident, String> {
+    transport.inner().clone().today_get_incident(incident_id).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_ungroup_incident_item(
+    transport: State<'_, Transport>,
+    incident_id: String,
+    item_id: String,
+    reason: String,
+) -> Result<crate::today::UngroupResult, String> {
+    transport.inner().clone().today_ungroup_item(incident_id, item_id, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 async fn op_close_today_item(
     transport: State<'_, Transport>,
     item_id: String,
@@ -3492,6 +3507,8 @@ pub fn run() {
             op_telegram_set_enabled,
             op_list_today_items,
             op_close_today_item,
+            op_get_incident,
+            op_ungroup_incident_item,
             op_setup_list_knowledge_sets,
             op_setup_get_knowledge_review,
             op_setup_submit_knowledge_review,

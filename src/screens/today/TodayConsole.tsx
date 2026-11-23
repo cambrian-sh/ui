@@ -318,6 +318,20 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, o
         )}
         <dt>Opened</dt>
         <dd>{formatUnixMs(item.opened_at_unix_ms)}</dd>
+        {item.incident_id && (
+          <>
+            <dt>Incident</dt>
+            <dd>
+              <Link
+                to="/today/incident/$incidentId"
+                params={{ incidentId: item.incident_id }}
+                className="underline underline-offset-4 hover:text-[var(--fg-primary)]"
+              >
+                Open the incident
+              </Link>
+            </dd>
+          </>
+        )}
       </dl>
 
       {item.cannot_check && item.reasons.length > 0 && (

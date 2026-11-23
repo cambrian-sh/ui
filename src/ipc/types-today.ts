@@ -88,3 +88,46 @@ export interface MonitorPrecision {
   precision: number;
   false_alarm_rate: number;
 }
+
+/** What one item was grouped on (ADR-0168 D6). Details about a member you may not see are withheld; basis and gap stay. */
+export interface GroupingEvidence {
+  /** shared_object | linked_object | relationship */
+  basis: string;
+  with_item_id: string;
+  objects: string[];
+  link_id: string;
+  link_relation: string;
+  relationship: string;
+  relationship_revision: number;
+  gap_seconds: number;
+  /** The two monitor versions whose declarations matched. */
+  versions: string[];
+}
+
+export interface IncidentMember {
+  item_id: string;
+  monitor_id: string;
+  /** "" when you may not see the object. */
+  object_id: string;
+  joined_at_unix_ms: number;
+  evidence: GroupingEvidence | null;
+  ungrouped: boolean;
+  ungrouped_at_unix_ms: number;
+  ungrouped_by: string;
+  ungroup_reason: string;
+}
+
+/** Items of several monitors grouped as one problem, as you may see it (ENG-2749). */
+export interface Incident {
+  incident_id: string;
+  group: string;
+  opened_at_unix_ms: number;
+  members: IncidentMember[];
+  /** Member items you may not see. */
+  hidden: number;
+}
+
+export interface UngroupResult {
+  incident: Incident | null;
+  deduped: boolean;
+}

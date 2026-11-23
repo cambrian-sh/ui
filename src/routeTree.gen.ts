@@ -35,6 +35,7 @@ import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as IntegrationsIndexRouteImport } from './routes/integrations/index'
 import { Route as TasksTaskIdRouteImport } from './routes/tasks/$taskId'
 import { Route as IntegrationsSystemIdRouteImport } from './routes/integrations/$systemId'
+import { Route as TodayIncidentIncidentIdRouteImport } from './routes/today_.incident.$incidentId'
 import { Route as TodayActionActionKeyRouteImport } from './routes/today_.action.$actionKey'
 
 const WatchRoute = WatchRouteImport.update({
@@ -167,6 +168,11 @@ const IntegrationsSystemIdRoute = IntegrationsSystemIdRouteImport.update({
   path: '/integrations/$systemId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodayIncidentIncidentIdRoute = TodayIncidentIncidentIdRouteImport.update({
+  id: '/today_/incident/$incidentId',
+  path: '/today/incident/$incidentId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TodayActionActionKeyRoute = TodayActionActionKeyRouteImport.update({
   id: '/today_/action/$actionKey',
   path: '/today/action/$actionKey',
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/integrations/': typeof IntegrationsIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/today/action/$actionKey': typeof TodayActionActionKeyRoute
+  '/today/incident/$incidentId': typeof TodayIncidentIncidentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -230,6 +237,7 @@ export interface FileRoutesByTo {
   '/integrations': typeof IntegrationsIndexRoute
   '/tasks': typeof TasksIndexRoute
   '/today/action/$actionKey': typeof TodayActionActionKeyRoute
+  '/today/incident/$incidentId': typeof TodayIncidentIncidentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/integrations/': typeof IntegrationsIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/today_/action/$actionKey': typeof TodayActionActionKeyRoute
+  '/today_/incident/$incidentId': typeof TodayIncidentIncidentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/integrations/'
     | '/tasks/'
     | '/today/action/$actionKey'
+    | '/today/incident/$incidentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -320,6 +330,7 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/tasks'
     | '/today/action/$actionKey'
+    | '/today/incident/$incidentId'
   id:
     | '__root__'
     | '/'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/integrations/'
     | '/tasks/'
     | '/today_/action/$actionKey'
+    | '/today_/incident/$incidentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -379,6 +391,7 @@ export interface RootRouteChildren {
   IntegrationsIndexRoute: typeof IntegrationsIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
   TodayActionActionKeyRoute: typeof TodayActionActionKeyRoute
+  TodayIncidentIncidentIdRoute: typeof TodayIncidentIncidentIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -565,6 +578,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IntegrationsSystemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/today_/incident/$incidentId': {
+      id: '/today_/incident/$incidentId'
+      path: '/today/incident/$incidentId'
+      fullPath: '/today/incident/$incidentId'
+      preLoaderRoute: typeof TodayIncidentIncidentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/today_/action/$actionKey': {
       id: '/today_/action/$actionKey'
       path: '/today/action/$actionKey'
@@ -603,6 +623,7 @@ const rootRouteChildren: RootRouteChildren = {
   IntegrationsIndexRoute: IntegrationsIndexRoute,
   TasksIndexRoute: TasksIndexRoute,
   TodayActionActionKeyRoute: TodayActionActionKeyRoute,
+  TodayIncidentIncidentIdRoute: TodayIncidentIncidentIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -22,7 +22,7 @@ export function createTodayMock() {
       title: 'Orders slipping past their promised date', object_id: 'sale_order/SO-0007', class: 'other',
       rank: rank(now + 2 * H), evidence: ['ev_0b6f6f2e-41c4-4f6e-9a1e-2f3d4c5b6a71'], rule: 'order.late@1',
       monitor_id: 'late-orders', monitor_version: 1, state: 'open', cannot_check: false, reasons: [],
-      opened_at_unix_ms: now - 2 * H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '', loss_citation: '', loss_cause: '', incident_id: '',
+      opened_at_unix_ms: now - 2 * H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '', loss_citation: '', loss_cause: '', incident_id: 'inc_so7',
     },
     {
       id: 'monitor_episode:mep_late_so9', kind: 'monitor_episode', ref_id: 'mep_late_so9', person: 'user:alice',
@@ -41,6 +41,27 @@ export function createTodayMock() {
     },
   ];
   let closed = 0;
+  const incident: d.Incident = {
+    incident_id: 'inc_so7', group: 'order-trouble', opened_at_unix_ms: now - 2 * H, hidden: 1,
+    members: [
+      {
+        item_id: 'monitor_episode:mep_late_so7', monitor_id: 'late-orders', object_id: 'sale_order/SO-0007', joined_at_unix_ms: now - 2 * H,
+        evidence: {
+          basis: 'shared_object', with_item_id: 'monitor_episode:mep_credit_so7', objects: ['sale_order/SO-0007'], link_id: '', link_relation: '',
+          relationship: '', relationship_revision: 0, gap_seconds: 1800, versions: ['late-orders@1', 'credit-hold@2'],
+        },
+        ungrouped: false, ungrouped_at_unix_ms: 0, ungrouped_by: '', ungroup_reason: '',
+      },
+      {
+        item_id: 'monitor_episode:mep_credit_so7', monitor_id: 'credit-hold', object_id: 'sale_order/SO-0007', joined_at_unix_ms: now - 2 * H,
+        evidence: {
+          basis: 'shared_object', with_item_id: 'monitor_episode:mep_late_so7', objects: ['sale_order/SO-0007'], link_id: '', link_relation: '',
+          relationship: '', relationship_revision: 0, gap_seconds: 1800, versions: ['credit-hold@2', 'late-orders@1'],
+        },
+        ungrouped: false, ungrouped_at_unix_ms: 0, ungrouped_by: '', ungroup_reason: '',
+      },
+    ],
+  };
 
   return {
     async listTodayItems(includeClosed = false): Promise<d.TodayItem[]> {
@@ -54,6 +75,21 @@ export function createTodayMock() {
       Object.assign(it, { state: 'closed', close_reason: reason, closed_by: it.person, closed_at_unix_ms: Date.now() });
       closed++;
       return { item: { ...it }, deduped: false };
+    },
+    async getIncident(incidentId: string): Promise<d.Incident> {
+      if (incidentId !== incident.incident_id) throw new Error(`NotFound: no incident ${incidentId}`);
+      return { ...incident, members: incident.members.map((m) => ({ ...m })) };
+    },
+    async ungroupIncidentItem(incidentId: string, itemId: string, reason: string): Promise<d.UngroupResult> {
+      if (!reason.trim()) throw new Error('InvalidArgument: a reason is required');
+      if (incidentId !== incident.incident_id) throw new Error(`NotFound: no incident ${incidentId}`);
+      const m = incident.members.find((x) => x.item_id === itemId);
+      if (!m) throw new Error(`NotFound: ${itemId} is not in ${incidentId}`);
+      if (m.ungrouped) return { incident: await this.getIncident(incidentId), deduped: true };
+      Object.assign(m, { ungrouped: true, ungrouped_at_unix_ms: Date.now(), ungrouped_by: 'user:alice', ungroup_reason: reason });
+      const it = items.find((i) => i.id === itemId);
+      if (it) it.incident_id = '';
+      return { incident: await this.getIncident(incidentId), deduped: false };
     },
     async listMonitorPrecision(): Promise<d.MonitorPrecision[]> {
       const fixed = 7 + items.filter((i) => i.close_reason === 'fixed').length;

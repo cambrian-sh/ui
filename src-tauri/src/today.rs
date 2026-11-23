@@ -174,6 +174,92 @@ impl From<pb::today::MonitorPrecision> for MonitorPrecision {
     }
 }
 
+/// What one item was grouped on (ADR-0168 D6). Details about a member the
+/// caller may not see are withheld by the kernel; basis and gap stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupingEvidence {
+    /// shared_object, linked_object or relationship.
+    pub basis: String,
+    pub with_item_id: String,
+    pub objects: Vec<String>,
+    pub link_id: String,
+    pub link_relation: String,
+    pub relationship: String,
+    pub relationship_revision: i32,
+    pub gap_seconds: f64,
+    /// The two monitor versions whose declarations matched.
+    pub versions: Vec<String>,
+}
+
+/// One member item of an incident and the evidence it was grouped on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IncidentMember {
+    pub item_id: String,
+    pub monitor_id: String,
+    /// "" when the caller may not see the object.
+    pub object_id: String,
+    pub joined_at_unix_ms: i64,
+    pub evidence: Option<GroupingEvidence>,
+    pub ungrouped: bool,
+    pub ungrouped_at_unix_ms: i64,
+    pub ungrouped_by: String,
+    pub ungroup_reason: String,
+}
+
+/// Items of several monitors grouped as one problem, as the caller may see it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Incident {
+    pub incident_id: String,
+    pub group: String,
+    pub opened_at_unix_ms: i64,
+    pub members: Vec<IncidentMember>,
+    /// Member items the caller may not see.
+    pub hidden: i32,
+}
+
+impl From<pb::today::Incident> for Incident {
+    fn from(i: pb::today::Incident) -> Self {
+        Self {
+            incident_id: i.incident_id,
+            group: i.group,
+            opened_at_unix_ms: ms(i.opened_at),
+            members: i
+                .members
+                .into_iter()
+                .map(|m| IncidentMember {
+                    item_id: m.item_id,
+                    monitor_id: m.monitor_id,
+                    object_id: m.object_id,
+                    joined_at_unix_ms: ms(m.joined_at),
+                    evidence: m.evidence.map(|e| GroupingEvidence {
+                        basis: e.basis,
+                        with_item_id: e.with_item_id,
+                        objects: e.objects,
+                        link_id: e.link_id,
+                        link_relation: e.link_relation,
+                        relationship: e.relationship,
+                        relationship_revision: e.relationship_revision,
+                        gap_seconds: e.gap_seconds,
+                        versions: e.versions,
+                    }),
+                    ungrouped: m.ungrouped,
+                    ungrouped_at_unix_ms: ms(m.ungrouped_at),
+                    ungrouped_by: m.ungrouped_by,
+                    ungroup_reason: m.ungroup_reason,
+                })
+                .collect(),
+            hidden: i.hidden,
+        }
+    }
+}
+
+/// The outcome of an ungroup: the incident as it now stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UngroupResult {
+    pub incident: Option<Incident>,
+    pub deduped: bool,
+}
+
 /// The closing reasons a person may give.
 pub const CLOSE_REASONS: [&str; 3] = ["fixed", "false_alarm", "cleared_by_itself"];
 
@@ -216,6 +302,39 @@ impl Transport {
         Ok(CloseResult { item: r.item.map(Into::into), deduped: r.deduped })
     }
 
+    /// One incident as the person may see it: the visible members with their
+    /// evidence, and how many are hidden.
+    pub async fn today_get_incident(&self, incident_id: String) -> Result<Incident, String> {
+        let mut client = self.today_client().await?;
+        let r = client
+            .get_incident(Request::new(pb::today::GetIncidentRequest { incident_id }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.into())
+    }
+
+    /// Take an item out of an incident with a reason; it never rejoins that
+    /// incident. The kernel lets the person the item is addressed to, or an
+    /// Operator, do it.
+    pub async fn today_ungroup_item(&self, incident_id: String, item_id: String, reason: String) -> Result<UngroupResult, String> {
+        if reason.trim().is_empty() {
+            return Err("a reason is required".into());
+        }
+        let mut client = self.today_client().await?;
+        let r = client
+            .ungroup_incident_item(Request::new(pb::today::UngroupIncidentItemRequest {
+                incident_id,
+                item_id,
+                reason,
+                command_id: new_command_id(),
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(UngroupResult { incident: r.incident.map(Into::into), deduped: r.deduped })
+    }
+
     /// The precision of the monitors the person owns (every monitor for an
     /// Operator), noisiest first.
     pub async fn today_list_monitor_precision(&self) -> Result<Vec<MonitorPrecision>, String> {
@@ -232,6 +351,41 @@ impl Transport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incident_maps_members_and_withheld_evidence() {
+        let i: Incident = pb::today::Incident {
+            incident_id: "inc_1".into(),
+            group: "line-heat".into(),
+            opened_at: Some(prost_types::Timestamp { seconds: 1_700_000_000, nanos: 0 }),
+            members: vec![
+                pb::today::IncidentMember {
+                    item_id: "monitor_episode:mep_a".into(),
+                    monitor_id: "heat".into(),
+                    object_id: "machine/m1".into(),
+                    evidence: Some(pb::today::GroupingEvidence {
+                        basis: "shared_object".into(),
+                        objects: vec!["machine/m1".into()],
+                        gap_seconds: 60.0,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                pb::today::IncidentMember {
+                    item_id: "monitor_episode:mep_b".into(),
+                    ungrouped: true,
+                    ungroup_reason: "different cause".into(),
+                    ..Default::default()
+                },
+            ],
+            hidden: 1,
+        }
+        .into();
+        assert_eq!(i.opened_at_unix_ms, 1_700_000_000_000);
+        assert_eq!(i.members[0].evidence.as_ref().map(|e| e.basis.as_str()), Some("shared_object"));
+        assert!(i.members[1].evidence.is_none() && i.members[1].ungrouped);
+        assert_eq!(i.hidden, 1);
+    }
 
     fn ts(seconds: i64) -> Option<prost_types::Timestamp> {
         Some(prost_types::Timestamp { seconds, nanos: 0 })

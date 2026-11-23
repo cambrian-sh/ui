@@ -17,6 +17,11 @@ export const todayClient = {
   /** Close one of your monitor items with a reason; `note` is the audit reason. */
   closeTodayItem: (itemId: string, reason: d.CloseReason, note = ''): Promise<d.TodayCloseResult> =>
     invoke<d.TodayCloseResult>('op_close_today_item', { item_id: itemId, reason, note }),
+  /** One incident as you may see it: the visible members with their evidence (ADR-0168 D6). */
+  getIncident: (incidentId: string): Promise<d.Incident> => invoke<d.Incident>('op_get_incident', { incident_id: incidentId }),
+  /** Take an item out of an incident with a reason; it never rejoins it. */
+  ungroupIncidentItem: (incidentId: string, itemId: string, reason: string): Promise<d.UngroupResult> =>
+    invoke<d.UngroupResult>('op_ungroup_incident_item', { incident_id: incidentId, item_id: itemId, reason }),
   /** Precision of the monitors you own (every monitor for an Operator), noisiest first. */
   listMonitorPrecision: (): Promise<d.MonitorPrecision[]> =>
     invoke<d.MonitorPrecision[]>('op_list_monitor_precision'),
