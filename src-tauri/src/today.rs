@@ -254,6 +254,9 @@ mod tests {
             closed_at: None,
             closed_by: String::new(),
             close_reason: String::new(),
+            receivers: vec![],
+            no_allowed_receiver: false,
+            withheld: false,
         };
         let i: TodayItem = p.into();
         assert_eq!(i.ref_id, "mep_1");

@@ -76,6 +76,16 @@ message TodayItem {
   google.protobuf.Timestamp closed_at = 18;
   string closed_by = 19;
   string close_reason = 20;
+  // receivers are the receivers escalation steps added beside person
+  // (ADR-0168 D8): people ("user:<id>") or the Operators ("role:operator").
+  repeated string receivers = 21;
+  // no_allowed_receiver: nobody the monitor's route reached may see every
+  // field of the item, so it went to the Operators (the administrative path).
+  bool no_allowed_receiver = 22;
+  // withheld: fields derived from inputs the caller may not see are
+  // withheld; the item shows what it would be without those inputs (derived
+  // disclosure).
+  bool withheld = 23;
 }
 
 // RankInputs are what ranking reads within a class; an unstated input is
