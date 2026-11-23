@@ -11,7 +11,7 @@ const visible = (role: string | null) =>
 
 describe('role-based screen gating (ADR-0142)', () => {
   it('a member sees only their own surfaces in the rail', () => {
-    expect(visible('member')).toEqual(['/chat', '/inbox', '/integrations']);
+    expect(visible('member')).toEqual(['/chat', '/inbox', '/today', '/integrations']);
   });
 
   it('operators and viewers keep every capability-advertised entry', () => {
