@@ -11,7 +11,7 @@
     "studio": "bash scripts/studio.sh",
     "gen:dev-bridge": "python3 scripts/gen-dev-bridge.py",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json --composite false --incremental false",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:a11y": "vitest run --dir src",
@@ -64,7 +64,7 @@
     "tailwindcss": "^4.0.0",
     "typescript": "~5.8.3",
     "vite": "^7.0.4",
-    "vitest": "^2.1.8",
+    "vitest": "3.2.4",
     "vitest-axe": "^0.1.0"
   }
 }

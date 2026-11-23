@@ -1,20 +1,17 @@
 /// <reference types="vitest" />
 import { defineConfig } from "vitest/config";
-import { normalizePath, type Plugin } from "vite";
+import { normalizePath, type Alias, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import path from "node:path";
 
-// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
-// @ts-expect-error process is a nodejs global
 const useMock = process.env.VITE_USE_MOCK_IPC === "1";
-// @ts-expect-error process is a nodejs global
 const isTest = !!process.env.VITEST;
 
 /* === Mode alias (per spec §6.2) === */
-const aliases = [
+const aliases: Alias[] = [
   { find: "@", replacement: path.resolve(__dirname, "./src") },
 ];
 if (useMock) {
