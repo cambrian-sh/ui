@@ -66,6 +66,8 @@ export interface TodayItem {
   loss_citation: string;
   /** Why the loss method gave no estimate (a blocked run, an unknown input); "" otherwise. */
   loss_cause: string;
+  /** The incident the item joined by its monitor's declared group (ADR-0168 D6); "" when none. */
+  incident_id: string;
 }
 
 export interface TodayCloseResult {

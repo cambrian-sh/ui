@@ -43,6 +43,18 @@ service TodayPlane {
   // Operator-only: it names other people's workload. A first look is the
   // first time an item was in a Today list the person read.
   rpc GetBurdenReport(GetBurdenReportRequest) returns (GetBurdenReportResponse);
+
+  // GetIncident returns an incident (ADR-0168 D6): items of several monitors
+  // grouped by their monitors' declared group, each with the evidence it was
+  // grouped on. Only the member items the caller may see are listed (every
+  // member for an Operator); details about the others are withheld. NotFound
+  // when the caller may see no member, the same as an unknown id.
+  rpc GetIncident(GetIncidentRequest) returns (Incident);
+
+  // UngroupIncidentItem takes one item out of an incident, with a reason; it
+  // never rejoins that incident. Only the person the item is addressed to,
+  // or an Operator. A command: command_id makes it idempotent.
+  rpc UngroupIncidentItem(UngroupIncidentItemRequest) returns (UngroupIncidentItemResponse);
 }
 
 message ListTodayItemsRequest {
@@ -100,6 +112,9 @@ message TodayItem {
   // from the caller (ADR-0168 D7, ENG-2718).
   string loss_citation = 24;
   string loss_cause = 25;
+  // incident_id is the incident the monitor item joined by its monitor's
+  // declared group (ADR-0168 D6); empty when none.
+  string incident_id = 26;
 }
 
 // RankInputs are what ranking reads within a class; an unstated input is
@@ -126,6 +141,64 @@ message Reason {
   string kind = 1;
   string input = 2;
   string detail = 3;
+}
+
+message GetIncidentRequest {
+  string incident_id = 1;
+}
+
+message UngroupIncidentItemRequest {
+  string incident_id = 1;
+  string item_id = 2;
+  // reason says why the item is not part of the incident (required).
+  string reason = 3;
+  string command_id = 4;
+}
+
+message UngroupIncidentItemResponse {
+  Incident incident = 1;
+  bool deduped = 2;
+}
+
+// Incident is items of several monitors grouped as one problem.
+message Incident {
+  string incident_id = 1;
+  string group = 2;
+  google.protobuf.Timestamp opened_at = 3;
+  repeated IncidentMember members = 4;
+  // hidden counts the member items the caller may not see.
+  int32 hidden = 5;
+}
+
+// IncidentMember is one member item and the evidence it was grouped on.
+message IncidentMember {
+  string item_id = 1;
+  string monitor_id = 2;
+  // object_id is empty when the caller may not see the object.
+  string object_id = 3;
+  google.protobuf.Timestamp joined_at = 4;
+  GroupingEvidence evidence = 5;
+  bool ungrouped = 6;
+  google.protobuf.Timestamp ungrouped_at = 7;
+  string ungrouped_by = 8;
+  string ungroup_reason = 9;
+}
+
+// GroupingEvidence is what one item was grouped on. Details about a member
+// the caller may not see are withheld; basis and gap stay.
+message GroupingEvidence {
+  // basis: shared_object, linked_object or relationship.
+  string basis = 1;
+  // with_item_id is the item it was matched with.
+  string with_item_id = 2;
+  repeated string objects = 3;
+  string link_id = 4;
+  string link_relation = 5;
+  string relationship = 6;
+  int32 relationship_revision = 7;
+  double gap_seconds = 8;
+  // versions are the two monitor versions whose declarations matched.
+  repeated string versions = 9;
 }
 
 message CloseTodayItemRequest {

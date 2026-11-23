@@ -67,7 +67,7 @@ function item(o: Partial<TodayItem>): TodayItem {
     rank: { deadline_unix_ms: 2_000, loss: null, loss_status: 'not_estimated', confidence: null, actionability: '' },
     evidence: ['ev_1'], rule: 'order.late@1', monitor_id: 'late-orders', monitor_version: 2, state: 'open',
     cannot_check: false, reasons: [], opened_at_unix_ms: 1_000, updated_at_unix_ms: 1_000, closed_at_unix_ms: 0,
-    closed_by: '', close_reason: '', loss_citation: '', loss_cause: '', ...o,
+    closed_by: '', close_reason: '', loss_citation: '', loss_cause: '', incident_id: '', ...o,
   };
 }
 
