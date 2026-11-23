@@ -290,9 +290,7 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, o
         <dd>{formatUnixMs(item.rank.deadline_unix_ms)}</dd>
         <dt>Expected loss</dt>
         <dd>
-          {item.rank.loss
-            ? `${item.rank.loss.value} (${item.rank.loss.low}–${item.rank.loss.high}, ${item.rank.loss.method})`
-            : 'Not estimated'}
+          <LossText item={item} />
         </dd>
         {item.rule && (
           <>
@@ -441,6 +439,32 @@ export function ProposerExpects({ decision: d }: { decision: DecisionPart | null
       </dl>
     </section>
   );
+}
+
+/**
+ * The item's expected loss and what it rests on (ADR-0168 D7, ADR-0164 D5;
+ * ENG-2718): the estimate with the method run it cites, or why the monitor's
+ * loss method gave none. A loss withheld from you shows as not estimated.
+ */
+export function LossText({ item }: { item: TodayItem }) {
+  const l = item.rank.loss;
+  if (l) {
+    return (
+      <>
+        {`${l.value} (${l.low}–${l.high}, ${l.method})`}
+        {item.loss_citation && <span className="text-[var(--fg-muted)]"> · rests on run {item.loss_citation}</span>}
+      </>
+    );
+  }
+  if (item.loss_cause) {
+    return (
+      <span className="text-[var(--status-warn)]">
+        Not estimated: {item.loss_cause}
+        {item.loss_citation && <span className="text-[var(--fg-muted)]"> (run {item.loss_citation})</span>}
+      </span>
+    );
+  }
+  return <>Not estimated</>;
 }
 
 /** The monitors you own, noisiest first: what tuning starts from. */

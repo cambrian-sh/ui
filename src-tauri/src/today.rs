@@ -81,6 +81,12 @@ pub struct TodayItem {
     pub closed_at_unix_ms: i64,
     pub closed_by: String,
     pub close_reason: String,
+    /// The method-run citation the loss estimate rests on (ADR-0164 D5);
+    /// "" when no loss method ran or the loss is withheld (ENG-2718).
+    pub loss_citation: String,
+    /// Why the loss method gave no estimate (a blocked run, an unknown
+    /// input); "" when it gave one or did not run.
+    pub loss_cause: String,
 }
 
 impl From<pb::today::TodayItem> for TodayItem {
@@ -117,6 +123,8 @@ impl From<pb::today::TodayItem> for TodayItem {
             closed_at_unix_ms: ms(i.closed_at),
             closed_by: i.closed_by,
             close_reason: i.close_reason,
+            loss_citation: i.loss_citation,
+            loss_cause: i.loss_cause,
         }
     }
 }
@@ -257,6 +265,8 @@ mod tests {
             receivers: vec![],
             no_allowed_receiver: false,
             withheld: false,
+            loss_citation: "cit-2".into(),
+            loss_cause: "the method run was blocked: exposure is unknown".into(),
         };
         let i: TodayItem = p.into();
         assert_eq!(i.ref_id, "mep_1");
@@ -268,8 +278,10 @@ mod tests {
         assert_eq!(i.monitor_version, 2);
         assert_eq!(i.reasons[0].kind, "stale");
         assert!(i.cannot_check);
+        assert_eq!(i.loss_citation, "cit-2");
+        assert_eq!(i.loss_cause, "the method run was blocked: exposure is unknown");
         let v = serde_json::to_value(&i).unwrap();
-        for k in ["ref_id", "object_id", "rank", "monitor_version", "close_reason"] {
+        for k in ["ref_id", "object_id", "rank", "monitor_version", "close_reason", "loss_citation", "loss_cause"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }

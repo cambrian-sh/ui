@@ -67,7 +67,7 @@ function item(o: Partial<TodayItem>): TodayItem {
     rank: { deadline_unix_ms: 2_000, loss: null, loss_status: 'not_estimated', confidence: null, actionability: '' },
     evidence: ['ev_1'], rule: 'order.late@1', monitor_id: 'late-orders', monitor_version: 2, state: 'open',
     cannot_check: false, reasons: [], opened_at_unix_ms: 1_000, updated_at_unix_ms: 1_000, closed_at_unix_ms: 0,
-    closed_by: '', close_reason: '', ...o,
+    closed_by: '', close_reason: '', loss_citation: '', loss_cause: '', ...o,
   };
 }
 
@@ -121,6 +121,27 @@ describe('TodayConsole (ADR-0168 D9 — the person\'s Today page)', () => {
     const cannot = screen.getByRole('region', { name: 'Cannot check' });
     expect(within(cannot).getByText(/stale \(promised_date\): three days old/)).toBeTruthy();
     expect(listTodayItems).toHaveBeenCalledWith(false);
+  });
+
+  it('says what the loss of an item rests on, or why it was not estimated (ENG-2718)', async () => {
+    listTodayItems.mockResolvedValue([
+      item({ title: 'Estimated', loss_citation: 'cit-7',
+        rank: { deadline_unix_ms: 2_000, loss: { value: 420, low: 300, high: 540, method: 'line_loss@1' }, loss_status: 'estimated',
+          confidence: 0.8, actionability: '' } }),
+      item({ id: 'monitor_episode:mep_2', ref_id: 'mep_2', title: 'Blocked', loss_citation: 'cit-8',
+        loss_cause: 'the method run was blocked: exposure is unknown' }),
+      item({ id: 'monitor_episode:mep_3', ref_id: 'mep_3', title: 'No method' }),
+    ]);
+    render(<TodayConsole />);
+    const est = await screen.findByRole('article', { name: 'Estimated' });
+    expect(within(est).getByText('420 (300–540, line_loss@1)')).toBeTruthy();
+    expect(within(est).getByText('· rests on run cit-7')).toBeTruthy();
+    const blocked = screen.getByRole('article', { name: 'Blocked' });
+    expect(within(blocked).getByText(/Not estimated: the method run was blocked: exposure is unknown/)).toBeTruthy();
+    expect(within(blocked).getByText('(run cit-8)')).toBeTruthy();
+    const none = screen.getByRole('article', { name: 'No method' });
+    expect(within(none).getByText('Not estimated')).toBeTruthy();
+    expect(within(none).queryByText(/rests on run/)).toBeNull();
   });
 
   it('closes a monitor item with a closing reason and re-reads the list', async () => {

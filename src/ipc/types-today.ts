@@ -62,6 +62,10 @@ export interface TodayItem {
   closed_at_unix_ms: number;
   closed_by: string;
   close_reason: string;
+  /** The method-run citation the loss estimate rests on; "" when no loss method ran or the loss is withheld (ENG-2718). */
+  loss_citation: string;
+  /** Why the loss method gave no estimate (a blocked run, an unknown input); "" otherwise. */
+  loss_cause: string;
 }
 
 export interface TodayCloseResult {

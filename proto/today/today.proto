@@ -86,6 +86,13 @@ message TodayItem {
   // withheld; the item shows what it would be without those inputs (derived
   // disclosure).
   bool withheld = 23;
+  // loss_citation is the method-run citation (ADR-0164 D5) the item's loss
+  // estimate rests on; loss_cause says why the monitor's loss method gave
+  // none for the latest result (rank.loss_status is then not_estimated).
+  // Both are empty when no loss method ran, and when the loss is withheld
+  // from the caller (ADR-0168 D7, ENG-2718).
+  string loss_citation = 24;
+  string loss_cause = 25;
 }
 
 // RankInputs are what ranking reads within a class; an unstated input is

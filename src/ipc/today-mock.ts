@@ -22,7 +22,7 @@ export function createTodayMock() {
       title: 'Orders slipping past their promised date', object_id: 'sale_order/SO-0007', class: 'other',
       rank: rank(now + 2 * H), evidence: ['ev_0b6f6f2e-41c4-4f6e-9a1e-2f3d4c5b6a71'], rule: 'order.late@1',
       monitor_id: 'late-orders', monitor_version: 1, state: 'open', cannot_check: false, reasons: [],
-      opened_at_unix_ms: now - 2 * H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '',
+      opened_at_unix_ms: now - 2 * H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '', loss_citation: '', loss_cause: '',
     },
     {
       id: 'monitor_episode:mep_late_so9', kind: 'monitor_episode', ref_id: 'mep_late_so9', person: 'user:alice',
@@ -30,14 +30,14 @@ export function createTodayMock() {
       rank: rank(now + 3 * H), evidence: [], rule: 'order.late@1', monitor_id: 'late-orders', monitor_version: 1,
       state: 'open', cannot_check: true,
       reasons: [{ kind: 'stale', input: 'promised_date', detail: 'last read 3 days ago; the limit is 1 day' }],
-      opened_at_unix_ms: now - H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '',
+      opened_at_unix_ms: now - H, updated_at_unix_ms: now - H, closed_at_unix_ms: 0, closed_by: '', close_reason: '', loss_citation: '', loss_cause: '',
     },
     {
       id: 'approval:appr-move-so7', kind: 'approval', ref_id: 'appr-move-so7', person: 'user:alice',
       title: 'Move the delivery date of SO-0007 to 3 Dec in Odoo', object_id: 'action/act-so7', class: 'other',
       rank: rank(now + 6 * H), evidence: [], rule: '', monitor_id: '', monitor_version: 0, state: 'pending',
       cannot_check: false, reasons: [], opened_at_unix_ms: now - 0.5 * H, updated_at_unix_ms: now - 0.5 * H,
-      closed_at_unix_ms: 0, closed_by: '', close_reason: '',
+      closed_at_unix_ms: 0, closed_by: '', close_reason: '', loss_citation: '', loss_cause: '',
     },
   ];
   let closed = 0;
