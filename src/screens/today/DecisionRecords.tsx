@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button } from '@/design-system/components';
 import { ipc } from '@/ipc';
-import type { DecisionRecord, ForecastResult } from '@/ipc/types-actions';
+import type { DecisionRecord, ExpectedOutcome, ForecastResult } from '@/ipc/types-actions';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatUnixMs } from '@/lib/useCommandGate';
 import { useKernelQuery } from '@/lib/useKernelQuery';
@@ -26,8 +26,8 @@ export function forecastPoint(results: readonly ForecastResult[]): { value: numb
   return Number.isFinite(v) ? { value: v, result: r } : null;
 }
 
-function expectationText(r: DecisionRecord): string {
-  const x = r.expected;
+/** An expected outcome in words; "Not stated" when the proposer left it out. */
+export function expectationText(x: ExpectedOutcome): string {
   const parts: string[] = [];
   if (x.statement) parts.push(x.statement);
   if (x.value !== null) parts.push(`${x.measure || 'value'} ${x.value}${x.unit ? ` ${x.unit}` : ''}`);
@@ -129,7 +129,7 @@ export function DecisionRecordCard({ record: r }: { record: DecisionRecord }) {
           </ul>
         </dd>
         <dt>Expected</dt>
-        <dd>{expectationText(r)}</dd>
+        <dd>{expectationText(r.expected)}</dd>
         <dt>Checked at</dt>
         <dd>
           {formatUnixMs(r.expected.check_at_unix_ms)}

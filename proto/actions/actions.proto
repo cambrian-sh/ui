@@ -183,6 +183,12 @@ message ActionToApprove {
   repeated string reasons = 8;
   google.protobuf.Timestamp raised_at = 9;
   google.protobuf.Timestamp expires_at = 10;
+  // decision is the proposal's decision part: the expected outcome and its
+  // check date, the alternatives and the do-nothing forecast's citation,
+  // for the approver to read before approving (ADR-0169 D9, ENG-2721).
+  // Only on a per-action approval, which the hub lists only to approvers
+  // its approval fence admits (A1); unset when the proposal stated none.
+  DecisionPart decision = 11;
 }
 
 // ProposalFields are the fields of a proposal both planes take. Who proposes

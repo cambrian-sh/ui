@@ -7,6 +7,9 @@ import type * as d from './types-actions';
 const DAY = 86_400_000;
 
 export const MOCK_ACTION_KEY = 'action:0d4c1f2e9a7b6c5d4e3f2a1b0c9d8e7f';
+/** The proposed action the Today mock's approval is for, and that approval's id (today-mock.ts). */
+export const MOCK_PENDING_ACTION_KEY = 'act-so7';
+export const MOCK_APPROVAL_ID = 'appr-move-so7';
 
 export function createActionsMock() {
   const now = Date.now();
@@ -30,7 +33,24 @@ export function createActionsMock() {
       no_forecast: '', learning_excluded: false, missing: [],
     },
   ];
+  const toApprove: d.ActionToApprove[] = [
+    {
+      approval_id: MOCK_APPROVAL_ID, class: 'action_approval', action_key: MOCK_PENDING_ACTION_KEY, action_type: 'expedite_order@1',
+      preview: 'Approve expedite_order@1 on erp:odoo record sale.order/7 (version ev_7): {"commitment_date":"2026-12-03"}. Cost 0 EUR.',
+      claim: 'duplicates prevented: the integration module deduplicates by the action key in one target transaction',
+      reasons: [], raised_at_unix_ms: now - DAY / 4, expires_at_unix_ms: now + 2 * DAY,
+      decision: {
+        options: [{ id: 'reroute', summary: 'move the order to machine M9', ref: 'reroute_order@1' }],
+        expected: { measure: 'on_time_delivery', statement: 'on-time delivery back to 95%', value: 95, unit: '%',
+          check_at_unix_ms: now + 30 * DAY, entity: 'machine/M7', property: '', better: 'higher' },
+        do_nothing_forecast: 'cit-m7-donothing',
+      },
+    },
+  ];
   return {
+    async listActionsToApprove(): Promise<d.ActionToApprove[]> {
+      return toApprove.map((a) => structuredClone(a));
+    },
     async listDecisionRecords(actionKey: string): Promise<d.DecisionRecord[]> {
       const key = actionKey.trim();
       if (!key) throw new Error('an action key is required');

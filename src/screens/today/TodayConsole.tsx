@@ -3,12 +3,13 @@ import { Link } from '@tanstack/react-router';
 import { Badge, Button, EmptyState, ScrollArea } from '@/design-system/components';
 import { ReasonField, useReasonGate } from '@/design-system/components/cambrian/reason-field';
 import { ipc } from '@/ipc';
+import type { DecisionPart } from '@/ipc/types-actions';
 import type { CloseReason, MonitorPrecision, TodayItem } from '@/ipc/types-today';
 import { CLOSE_REASONS } from '@/ipc/types-today';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatUnixMs, useCapability, useCommandGate } from '@/lib/useCommandGate';
 import { useKernelQuery } from '@/lib/useKernelQuery';
-import { ACTIONS_CAPABILITY, DecisionRecords, normalizeActionKey } from './DecisionRecords';
+import { ACTIONS_CAPABILITY, DecisionRecords, expectationText, normalizeActionKey } from './DecisionRecords';
 
 /** The capability that decides whether this page exists (ADR-0168 D9). */
 export const TODAY_CAPABILITY = 'today-queue';
@@ -62,7 +63,10 @@ function percent(v: number): string {
  *    evidence, rule@version and monitor version, linked to its object; you
  *    close one with a closing reason;
  *  - approvals waiting for you, shown by reference and answered on the
- *    approval hub, with the exact preview the hub holds;
+ *    approval hub, with the exact preview the hub holds; an action's
+ *    approval also shows what its proposer expects, the alternatives and the
+ *    do-nothing forecast (ADR-0169 D9, ENG-2721), read from the actions
+ *    plane, which lists only approvals whose approval fence admits you (A1);
  *  - "cannot check" items in their own list;
  *  - the precision of the monitors you own, noisiest first;
  *  - an action's decision records, where the kernel serves actions
@@ -80,6 +84,7 @@ export function TodayConsole() {
 
   const items = useKernelQuery(['today-items'], () => ipc.listTodayItems(false), { enabled: available });
   const precision = useKernelQuery(['monitor-precision'], () => ipc.listMonitorPrecision(), { enabled: available });
+  const toApprove = useKernelQuery(['actions-to-approve'], () => ipc.listActionsToApprove(), { enabled: available && actions });
 
   const [pending, setPending] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -95,14 +100,14 @@ export function TodayConsole() {
       try {
         const refusal = await act();
         if (refusal) setErrors((prev) => ({ ...prev, [item.id]: refusal }));
-        await Promise.all([items.refetch(), precision.refetch()]);
+        await Promise.all([items.refetch(), precision.refetch(), ...(actions ? [toApprove.refetch()] : [])]);
       } catch (e) {
         setErrors((prev) => ({ ...prev, [item.id]: errorMessage(e) }));
       } finally {
         setPending(null);
       }
     },
-    [items, precision],
+    [items, precision, toApprove, actions],
   );
 
   const close = (item: TodayItem, reason: CloseReason, note: string) =>
@@ -118,6 +123,13 @@ export function TodayConsole() {
     });
 
   const { main, dataQuality } = useMemo(() => splitItems(items.data ?? []), [items.data]);
+  // The decision part of each action approval, by approval id; null when the
+  // proposal stated none.
+  const decisions = useMemo(
+    () => new Map((toApprove.data ?? []).map((a) => [a.approval_id, a.decision] as const)),
+    [toApprove.data],
+  );
+  const toApproveError = toApprove.error ? errorMessage(toApprove.error) : null;
 
   if (!available) {
     return (
@@ -162,6 +174,8 @@ export function TodayConsole() {
       onClose={(reason, note) => void close(item, reason, note)}
       onAnswer={(approve, reason) => void answer(item, approve, reason)}
       onShowDecision={actions ? setDecisionKey : undefined}
+      decision={actions && item.kind === 'approval' ? decisions.get(item.ref_id) : undefined}
+      decisionError={actions && item.kind === 'approval' && item.object_id.startsWith('action/') ? toApproveError : null}
     />
   );
 
@@ -213,10 +227,19 @@ interface TodayItemCardProps {
   onAnswer: (approve: boolean, reason: string) => void;
   /** Look up the decision records of the action an approval is for; absent where actions are not served. */
   onShowDecision?: (actionKey: string) => void;
+  /**
+   * The decision part of the action this approval is for: what the proposer
+   * expects, the alternatives and the do-nothing forecast. null when the
+   * proposal stated none; undefined when there is none to show (not an
+   * action approval, or actions are not served).
+   */
+  decision?: DecisionPart | null;
+  /** Why the decision part could not be read; null when it was. */
+  decisionError?: string | null;
 }
 
 /** One item: the grounds on the card, and the one action it takes. */
-export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, onShowDecision }: TodayItemCardProps) {
+export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, onShowDecision, decision, decisionError }: TodayItemCardProps) {
   const isApproval = item.kind === 'approval';
   // An action's approval names the action as `action/<key>` (the hub object).
   const actionKey = isApproval && item.object_id.startsWith('action/') ? normalizeActionKey(item.object_id) : '';
@@ -302,6 +325,13 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, o
         </ul>
       )}
 
+      {isApproval && decision !== undefined && <ProposerExpects decision={decision} />}
+      {isApproval && decisionError && (
+        <p role="alert" className="text-[12px] text-[var(--status-err)]">
+          Could not read what the proposer expects: {decisionError}
+        </p>
+      )}
+
       {isApproval ? (
         <div className="flex flex-col gap-2">
           <ReasonField gate={reasonGate} id={`reason-${item.id}`} disabled={disabled} />
@@ -361,6 +391,55 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, o
         </p>
       )}
     </article>
+  );
+}
+
+/**
+ * What the proposer expects of an action, read before approving (ADR-0169
+ * D9): the expected outcome and its check date, the alternatives weighed and
+ * the do-nothing forecast. The decision record freezes these at approval.
+ */
+export function ProposerExpects({ decision: d }: { decision: DecisionPart | null }) {
+  if (!d) {
+    return (
+      <section aria-label="What the proposer expects" className="text-[12px] text-[var(--status-warn)]">
+        The proposer stated no expected outcome, alternatives or do-nothing forecast.
+      </section>
+    );
+  }
+  return (
+    <section aria-label="What the proposer expects" className="flex flex-col gap-1 rounded-md bg-[var(--bg-canvas)] p-2.5">
+      <h4 className="text-[12.5px] font-medium text-[var(--fg-primary)]">What the proposer expects</h4>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[12px] text-[var(--fg-secondary)]">
+        <dt>Expected</dt>
+        <dd>{expectationText(d.expected)}</dd>
+        <dt>Checked at</dt>
+        <dd>{d.expected.check_at_unix_ms ? formatUnixMs(d.expected.check_at_unix_ms) : 'Not stated'}</dd>
+        <dt>Alternatives</dt>
+        <dd>
+          {d.options.length === 0 ? (
+            'None besides doing nothing'
+          ) : (
+            <ul aria-label="Alternatives considered" className="list-disc pl-5">
+              {d.options.map((o) => (
+                <li key={o.id}>
+                  {o.summary || o.id}
+                  {o.ref && o.ref !== o.summary && <span className="text-[var(--fg-muted)]"> ({o.ref})</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
+        <dt>Do nothing</dt>
+        <dd>
+          {d.do_nothing_forecast ? (
+            `Forecast citation ${d.do_nothing_forecast}, frozen at approval`
+          ) : (
+            <span className="text-[var(--status-warn)]">No do-nothing forecast stated</span>
+          )}
+        </dd>
+      </dl>
+    </section>
   );
 }
 

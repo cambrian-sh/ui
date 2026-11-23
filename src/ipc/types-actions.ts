@@ -1,4 +1,5 @@
-/* An action's decision records (ADR-0169 D9; ENG-2697), mirroring
+/* An action's decision records (ADR-0169 D9; ENG-2697) and the action
+ * approvals waiting for you with their decision part (ENG-2721), mirroring
  * src-tauri/src/actions.rs field for field. Times are Unix milliseconds; 0 = absent.
  */
 
@@ -65,4 +66,29 @@ export interface DecisionRecord {
   no_forecast: string;
   learning_excluded: boolean;
   missing: string[];
+}
+
+/** A proposal's decision part, as the approver reads it before approving. */
+export interface DecisionPart {
+  /** Alternatives considered besides the action and doing nothing. */
+  options: DecisionOption[];
+  expected: ExpectedOutcome;
+  /** Citation id of the do-nothing forecast; "" when none was stated. */
+  do_nothing_forecast: string;
+}
+
+/** One action approval you may answer (the kernel lists only those its approval fence admits you to). */
+export interface ActionToApprove {
+  approval_id: string;
+  /** The per-action approval or the second-channel check. */
+  class: string;
+  action_key: string;
+  action_type: string;
+  preview: string;
+  claim: string;
+  reasons: string[];
+  raised_at_unix_ms: number;
+  expires_at_unix_ms: number;
+  /** Absent when the proposal stated none, and on a second-channel check. */
+  decision: DecisionPart | null;
 }

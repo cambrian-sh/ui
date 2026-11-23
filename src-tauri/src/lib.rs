@@ -1285,6 +1285,15 @@ async fn op_list_decision_records(
     transport.inner().clone().actions_list_decision_records(action_key).await
 }
 
+/// The action approvals waiting for the signed-in person, each with its
+/// proposal's decision part, behind the same approval fence (ENG-2721).
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_actions_to_approve(
+    transport: State<'_, Transport>,
+) -> Result<Vec<crate::actions::ActionToApprove>, String> {
+    transport.inner().clone().actions_list_to_approve().await
+}
+
 // ---- Settings > Telemetry (premium TelemetryAdmin, capability `telemetry-admin`) ----
 //
 // The secret key travels one way, exactly like the Telegram token: no command
@@ -3335,6 +3344,7 @@ pub fn run() {
             op_close_today_item,
             op_list_monitor_precision,
             op_list_decision_records,
+            op_list_actions_to_approve,
             op_get_telemetry_config,
             op_set_telemetry_config,
             op_set_telemetry_secret_key,

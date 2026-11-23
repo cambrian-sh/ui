@@ -6,14 +6,15 @@ import type { TodayItem } from '@/ipc/types-today';
 import { projectionStore } from '@/store/projection';
 import { queryClient } from '@/lib/queryClient';
 import { createTodayMock } from '@/ipc/today-mock';
-import { createActionsMock, MOCK_ACTION_KEY } from '@/ipc/actions-mock';
-import type { DecisionRecord } from '@/ipc/types-actions';
+import { createActionsMock, MOCK_ACTION_KEY, MOCK_APPROVAL_ID, MOCK_PENDING_ACTION_KEY } from '@/ipc/actions-mock';
+import type { ActionToApprove, DecisionRecord } from '@/ipc/types-actions';
 
 const listTodayItems = vi.fn();
 const closeTodayItem = vi.fn();
 const listMonitorPrecision = vi.fn();
 const answerApproval = vi.fn();
 const listDecisionRecords = vi.fn();
+const listActionsToApprove = vi.fn();
 
 vi.mock('@/ipc', () => ({
   ipc: {
@@ -22,6 +23,7 @@ vi.mock('@/ipc', () => ({
     listMonitorPrecision: (...a: unknown[]) => listMonitorPrecision(...a),
     answerApproval: (...a: unknown[]) => answerApproval(...a),
     listDecisionRecords: (...a: unknown[]) => listDecisionRecords(...a),
+    listActionsToApprove: (...a: unknown[]) => listActionsToApprove(...a),
   },
 }));
 
@@ -76,8 +78,9 @@ describe('TodayConsole (ADR-0168 D9 — the person\'s Today page)', () => {
     projectionStore.getState().reset();
     projectionStore.getState().hydrate(makeState('member', ['today-queue']));
     queryClient.clear();
-    for (const f of [listTodayItems, closeTodayItem, listMonitorPrecision, answerApproval, listDecisionRecords]) f.mockReset();
+    for (const f of [listTodayItems, closeTodayItem, listMonitorPrecision, answerApproval, listDecisionRecords, listActionsToApprove]) f.mockReset();
     listMonitorPrecision.mockResolvedValue([]);
+    listActionsToApprove.mockResolvedValue([]);
   });
 
   it('orders by class, then deadline, and keeps data-quality items in their own list', () => {
@@ -204,8 +207,9 @@ describe('Decision records on Today (ADR-0169 D9 — why an action was chosen)',
     projectionStore.getState().reset();
     projectionStore.getState().hydrate(makeState('member', ['today-queue', 'proposed-actions']));
     queryClient.clear();
-    for (const f of [listTodayItems, closeTodayItem, listMonitorPrecision, answerApproval, listDecisionRecords]) f.mockReset();
+    for (const f of [listTodayItems, closeTodayItem, listMonitorPrecision, answerApproval, listDecisionRecords, listActionsToApprove]) f.mockReset();
     listMonitorPrecision.mockResolvedValue([]);
+    listActionsToApprove.mockResolvedValue([]);
   });
 
   it('is absent, with no action button, where the kernel serves no actions', async () => {
@@ -216,6 +220,8 @@ describe('Decision records on Today (ADR-0169 D9 — why an action was chosen)',
     expect(screen.queryByRole('region', { name: 'Decision records' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Decision record' })).toBeNull();
     expect(listDecisionRecords).not.toHaveBeenCalled();
+    expect(listActionsToApprove).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'What the proposer expects' })).toBeNull();
   });
 
   it('opens the record of the action an approval is for, with every part on the card', async () => {
@@ -281,5 +287,108 @@ describe('Decision records on Today (ADR-0169 D9 — why an action was chosen)',
     expect((await m.listDecisionRecords(MOCK_ACTION_KEY)).length).toBe(1);
     expect(await m.listDecisionRecords('action:none')).toEqual([]);
     await expect(m.listDecisionRecords(' ')).rejects.toThrow(/required/);
+  });
+});
+
+function toApprove(o: Partial<ActionToApprove>): ActionToApprove {
+  return {
+    approval_id: 'appr-1', class: 'action_approval', action_key: 'action:abc', action_type: 'expedite_order@1',
+    preview: 'Approve expedite_order@1', claim: '', reasons: [], raised_at_unix_ms: 1_000, expires_at_unix_ms: 9_000,
+    decision: {
+      options: [{ id: 'reroute', summary: 'move to machine M9', ref: 'reroute_order@1' }],
+      expected: { measure: 'on_time_delivery', statement: 'on-time delivery back to 95%', value: 95, unit: '%', check_at_unix_ms: 2_000,
+        entity: 'machine/M7', property: '', better: 'higher' },
+      do_nothing_forecast: 'cit-1',
+    },
+    ...o,
+  };
+}
+
+describe('What the proposer expects, before approving (ADR-0169 D9, A1 — ENG-2721)', () => {
+  const approval = item({ id: 'approval:appr-1', kind: 'approval', ref_id: 'appr-1', title: 'Expedite SO-1', object_id: 'action/action:abc',
+    rule: '', monitor_id: '', evidence: [] });
+
+  beforeEach(() => {
+    projectionStore.getState().reset();
+    projectionStore.getState().hydrate(makeState('member', ['today-queue', 'proposed-actions']));
+    queryClient.clear();
+    for (const f of [listTodayItems, closeTodayItem, listMonitorPrecision, answerApproval, listDecisionRecords, listActionsToApprove]) f.mockReset();
+    listMonitorPrecision.mockResolvedValue([]);
+  });
+
+  it('shows the expected outcome, check date, alternatives and do-nothing forecast on the approval', async () => {
+    listTodayItems.mockResolvedValue([approval]);
+    listActionsToApprove.mockResolvedValue([toApprove({})]);
+    render(<TodayConsole />);
+    const card = await screen.findByRole('article', { name: 'Expedite SO-1' });
+    const part = await within(card).findByRole('region', { name: 'What the proposer expects' });
+    expect(within(part).getByText('on-time delivery back to 95% · on_time_delivery 95 % · higher is better')).toBeTruthy();
+    const alts = within(part).getByRole('list', { name: 'Alternatives considered' });
+    expect(within(alts).getByText('move to machine M9')).toBeTruthy();
+    expect(within(alts).getByText('(reroute_order@1)')).toBeTruthy();
+    expect(within(part).getByText('Forecast citation cit-1, frozen at approval')).toBeTruthy();
+    expect(within(part).queryByText('Not stated')).toBeNull();
+    // The approval is still answered on the hub, unchanged.
+    expect(within(card).getByRole('button', { name: 'Approve' })).toBeTruthy();
+  });
+
+  it('says what the proposer left out, and that a proposal stated no decision part', async () => {
+    const other = item({ id: 'approval:appr-2', kind: 'approval', ref_id: 'appr-2', title: 'Expedite SO-2', object_id: 'action/action:def',
+      rule: '', monitor_id: '', evidence: [] });
+    listTodayItems.mockResolvedValue([approval, other]);
+    listActionsToApprove.mockResolvedValue([
+      toApprove({ decision: { options: [], do_nothing_forecast: '',
+        expected: { measure: '', statement: '', value: null, unit: '', check_at_unix_ms: 0, entity: '', property: '', better: '' } } }),
+      toApprove({ approval_id: 'appr-2', action_key: 'action:def', decision: null }),
+    ]);
+    render(<TodayConsole />);
+    const card = await screen.findByRole('article', { name: 'Expedite SO-1' });
+    const part = await within(card).findByRole('region', { name: 'What the proposer expects' });
+    expect(within(part).getAllByText('Not stated').length).toBe(2); // the expectation and the check date
+    expect(within(part).getByText('None besides doing nothing')).toBeTruthy();
+    expect(within(part).getByText('No do-nothing forecast stated')).toBeTruthy();
+    const card2 = screen.getByRole('article', { name: 'Expedite SO-2' });
+    expect(
+      await within(card2).findByText('The proposer stated no expected outcome, alternatives or do-nothing forecast.'),
+    ).toBeTruthy();
+  });
+
+  it('shows nothing for an approval the actions plane does not list, and a failed read as an error', async () => {
+    listTodayItems.mockResolvedValue([approval]);
+    listActionsToApprove.mockResolvedValueOnce([]);
+    const { unmount } = render(<TodayConsole />);
+    const card = await screen.findByRole('article', { name: 'Expedite SO-1' });
+    await waitFor(() => expect(listActionsToApprove).toHaveBeenCalled());
+    expect(within(card).queryByRole('region', { name: 'What the proposer expects' })).toBeNull();
+    unmount();
+
+    queryClient.clear();
+    listActionsToApprove.mockRejectedValue(new Error('Unavailable: kernel down'));
+    render(<TodayConsole />);
+    const again = await screen.findByRole('article', { name: 'Expedite SO-1' });
+    // The shared client retries a failed read once before it shows the error.
+    expect(
+      await within(again).findByText('Could not read what the proposer expects: Unavailable: kernel down', undefined, { timeout: 4000 }),
+    ).toBeTruthy();
+  });
+
+  it('re-reads the approvals after an answer; the mock twin pairs with the Today mock approval', async () => {
+    listTodayItems.mockResolvedValue([approval]);
+    listActionsToApprove.mockResolvedValue([toApprove({})]);
+    answerApproval.mockResolvedValue({ ok: true, refusal: '' });
+    render(<TodayConsole />);
+    const card = await screen.findByRole('article', { name: 'Expedite SO-1' });
+    await within(card).findByRole('region', { name: 'What the proposer expects' });
+    fireEvent.change(within(card).getByLabelText('Reason'), { target: { value: REASON } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(listActionsToApprove).toHaveBeenCalledTimes(2));
+
+    const list = await createActionsMock().listActionsToApprove();
+    const today = await createTodayMock().listTodayItems();
+    const pending = today.find((i) => i.kind === 'approval');
+    expect(list[0].approval_id).toBe(MOCK_APPROVAL_ID);
+    expect(pending?.ref_id).toBe(MOCK_APPROVAL_ID);
+    expect(pending?.object_id).toBe(`action/${MOCK_PENDING_ACTION_KEY}`);
+    expect(list[0].decision?.do_nothing_forecast).toBeTruthy();
   });
 });

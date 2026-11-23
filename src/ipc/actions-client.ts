@@ -14,4 +14,6 @@ export const actionsClient = {
   /** The decision records of one action you may see, oldest first; empty when none is visible. */
   listDecisionRecords: (actionKey: string): Promise<d.DecisionRecord[]> =>
     invoke<d.DecisionRecord[]>('op_list_decision_records', { action_key: actionKey }),
+  /** The action approvals you may answer, each with its proposal's decision part (ENG-2721). */
+  listActionsToApprove: (): Promise<d.ActionToApprove[]> => invoke<d.ActionToApprove[]>('op_list_actions_to_approve'),
 };

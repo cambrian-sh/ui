@@ -1,4 +1,6 @@
-//! An action's decision records (ADR-0169 D9, A1; ENG-2697).
+//! An action's decision records (ADR-0169 D9, A1; ENG-2697), and the action
+//! approvals waiting for the signed-in person with each proposal's decision part
+//! (ENG-2721).
 //!
 //! Premium `cambrian.premium.actions.ActionsPlane`, mounted by the actions plugin
 //! on the same kernel server, over the same connection and bearer token as the
@@ -96,6 +98,62 @@ pub struct DecisionRecord {
     pub no_forecast: String,
     pub learning_excluded: bool,
     pub missing: Vec<String>,
+}
+
+/// A proposal's decision part as the approver reads it before approving: the
+/// alternatives considered, the expected outcome and its check date, and the
+/// citation of the do-nothing forecast ("" when none was stated).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DecisionPart {
+    pub options: Vec<DecisionOption>,
+    pub expected: ExpectedOutcome,
+    pub do_nothing_forecast: String,
+}
+
+/// One action approval the signed-in person may answer. The kernel lists only
+/// approvals whose approval fence admits them, so the decision part rides the
+/// same fence as the decision record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionToApprove {
+    pub approval_id: String,
+    /// The approval class: the per-action approval or the second-channel check.
+    pub class: String,
+    pub action_key: String,
+    pub action_type: String,
+    pub preview: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub raised_at_unix_ms: i64,
+    pub expires_at_unix_ms: i64,
+    /// Absent when the proposal stated none, and on a second-channel check.
+    pub decision: Option<DecisionPart>,
+}
+
+impl From<pb::actions::DecisionPart> for DecisionPart {
+    fn from(d: pb::actions::DecisionPart) -> Self {
+        Self {
+            options: d.options.into_iter().map(Into::into).collect(),
+            expected: d.expected.unwrap_or_default().into(),
+            do_nothing_forecast: d.do_nothing_forecast,
+        }
+    }
+}
+
+impl From<pb::actions::ActionToApprove> for ActionToApprove {
+    fn from(a: pb::actions::ActionToApprove) -> Self {
+        Self {
+            approval_id: a.approval_id,
+            class: a.class,
+            action_key: a.action_key,
+            action_type: a.action_type,
+            preview: a.preview,
+            claim: a.claim,
+            reasons: a.reasons,
+            raised_at_unix_ms: ms(a.raised_at),
+            expires_at_unix_ms: ms(a.expires_at),
+            decision: a.decision.map(Into::into),
+        }
+    }
 }
 
 impl From<pb::actions::DecisionOption> for DecisionOption {
@@ -202,6 +260,18 @@ impl Transport {
             .into_inner();
         Ok(r.records.into_iter().map(Into::into).collect())
     }
+
+    /// The action approvals the signed-in person may answer, oldest first,
+    /// each with its proposal's decision part.
+    pub async fn actions_list_to_approve(&self) -> Result<Vec<ActionToApprove>, String> {
+        let mut client = self.actions_client().await?;
+        let r = client
+            .list_actions_to_approve(Request::new(pb::actions::ListActionsToApproveRequest {}))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.items.into_iter().map(Into::into).collect())
+    }
 }
 
 #[cfg(test)]
@@ -285,6 +355,49 @@ mod tests {
             assert!(v.get(k).is_some(), "missing {k}");
         }
         assert_eq!(v["options"][0]["ref"], "expedite_order@1");
+    }
+
+    #[test]
+    fn approval_maps_its_decision_part() {
+        let a: ActionToApprove = pb::actions::ActionToApprove {
+            approval_id: "apr-1".into(),
+            class: "action_approval".into(),
+            action_key: "action:1".into(),
+            action_type: "expedite_order@1".into(),
+            preview: "Approve expedite_order@1".into(),
+            raised_at: ts(1_800_000_000),
+            decision: Some(pb::actions::DecisionPart {
+                options: vec![pb::actions::DecisionOption {
+                    id: "reroute".into(),
+                    summary: "move to M9".into(),
+                    r#ref: "reroute_order@1".into(),
+                }],
+                expected: Some(pb::actions::ExpectedOutcome {
+                    statement: "back to 95%".into(),
+                    value: Some(95.0),
+                    check_at: ts(1_802_000_000),
+                    ..Default::default()
+                }),
+                do_nothing_forecast: "cit-1".into(),
+            }),
+            ..Default::default()
+        }
+        .into();
+        assert_eq!(a.raised_at_unix_ms, 1_800_000_000_000);
+        let d = a.decision.as_ref().unwrap();
+        assert_eq!(d.do_nothing_forecast, "cit-1");
+        assert_eq!(d.options[0].r#ref, "reroute_order@1");
+        assert_eq!(d.expected.check_at_unix_ms, 1_802_000_000_000);
+        let v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v["decision"]["expected"]["value"], 95.0);
+
+        let none: ActionToApprove = pb::actions::ActionToApprove {
+            approval_id: "apr-2".into(),
+            ..Default::default()
+        }
+        .into();
+        assert_eq!(none.decision, None);
+        assert!(serde_json::to_value(&none).unwrap()["decision"].is_null());
     }
 
     #[test]
