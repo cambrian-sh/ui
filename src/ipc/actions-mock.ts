@@ -47,7 +47,27 @@ export function createActionsMock() {
       },
     },
   ];
+  const actions: d.Action[] = [
+    {
+      key: MOCK_ACTION_KEY, namespace: 'default', action_type: 'expedite_order@1', operation: 'expedite',
+      subject: 'sale_order/SO-0007', target_system: 'erp:odoo', target_kind: 'sale.order', target_record: 'sale.order/7',
+      target_version: 'ev_0b6f6f2e-41c4-4f6e-9a1e-2f3d4c5b6a71', payload_json: '{"priority":"urgent"}',
+      evidence: ['ev_0b6f6f2e-41c4-4f6e-9a1e-2f3d4c5b6a71'], decision_objective: 'objective/on-time-delivery',
+      proposed_by: 'agent:planner', agent_id: 'planner', beneficiary: 'user:alice', cost: 0, currency: 'EUR', state: 'confirmed',
+      detail: '', approval_id: 'appr-move-so7', standing_id: '', second_channel_id: '',
+      claim: 'duplicates prevented: the integration module deduplicates by the action key in one target transaction',
+      risk_level: 'medium', risk_reasons: [], attempts: 1, created_at_unix_ms: now - 2 * DAY, updated_at_unix_ms: now - DAY,
+      decision: toApprove[0].decision,
+    },
+  ];
   return {
+    async getAction(actionKey: string): Promise<d.Action> {
+      const key = actionKey.trim();
+      if (!key) throw new Error('an action key is required');
+      const a = actions.find((x) => x.key === key);
+      if (!a) throw new Error(`NotFound: no action ${key}`);
+      return structuredClone(a);
+    },
     async listActionsToApprove(): Promise<d.ActionToApprove[]> {
       return toApprove.map((a) => structuredClone(a));
     },

@@ -279,9 +279,18 @@ export function TodayItemCard({ item, blocked, busy, error, onClose, onAnswer, o
             <dd className="flex flex-wrap items-center gap-2">
               <span className="break-all font-mono text-[11.5px]">{actionKey}</span>
               {onShowDecision && (
-                <Button size="sm" variant="secondary" onClick={() => onShowDecision(actionKey)}>
-                  Decision record
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => onShowDecision(actionKey)}>
+                    Decision record
+                  </Button>
+                  <Link
+                    to="/today/action/$actionKey"
+                    params={{ actionKey }}
+                    className="text-[12px] underline underline-offset-4 hover:text-[var(--fg-primary)]"
+                  >
+                    Open the action
+                  </Link>
+                </>
               )}
             </dd>
           </>

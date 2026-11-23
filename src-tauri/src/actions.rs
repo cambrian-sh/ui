@@ -129,6 +129,82 @@ pub struct ActionToApprove {
     pub decision: Option<DecisionPart>,
 }
 
+/// One action as its page shows it (ENG-2729). The kernel returns it only to
+/// an Operator or to a person the approval fence lets see its payload.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Action {
+    pub key: String,
+    pub namespace: String,
+    pub action_type: String,
+    pub operation: String,
+    /// The object the action is about, and the target record it resolved to.
+    pub subject: String,
+    pub target_system: String,
+    pub target_kind: String,
+    pub target_record: String,
+    pub target_version: String,
+    pub payload_json: String,
+    pub evidence: Vec<String>,
+    pub decision_objective: String,
+    pub proposed_by: String,
+    pub agent_id: String,
+    pub beneficiary: String,
+    pub cost: f64,
+    pub currency: String,
+    pub state: String,
+    pub detail: String,
+    pub approval_id: String,
+    pub standing_id: String,
+    pub second_channel_id: String,
+    pub claim: String,
+    pub risk_level: String,
+    pub risk_reasons: Vec<String>,
+    pub attempts: i32,
+    pub created_at_unix_ms: i64,
+    pub updated_at_unix_ms: i64,
+    /// Absent when the proposal stated no decision part.
+    pub decision: Option<DecisionPart>,
+}
+
+impl From<pb::actions::Action> for Action {
+    fn from(a: pb::actions::Action) -> Self {
+        let target = a.target.unwrap_or_default();
+        let resolved = a.resolved_target.unwrap_or_default();
+        let risk = a.assessment.unwrap_or_default();
+        Self {
+            key: a.key,
+            namespace: a.namespace,
+            action_type: a.r#type,
+            operation: a.operation,
+            subject: target.subject,
+            target_system: if resolved.system.is_empty() { target.system } else { resolved.system },
+            target_kind: if resolved.kind.is_empty() { target.kind } else { resolved.kind },
+            target_record: resolved.record_id,
+            target_version: resolved.version,
+            payload_json: a.payload_json,
+            evidence: a.evidence,
+            decision_objective: a.decision_objective,
+            proposed_by: a.proposed_by,
+            agent_id: a.agent_id,
+            beneficiary: a.beneficiary,
+            cost: a.cost,
+            currency: a.currency,
+            state: a.state,
+            detail: a.detail,
+            approval_id: a.approval_id,
+            standing_id: a.standing_id,
+            second_channel_id: a.second_channel_id,
+            claim: a.claim,
+            risk_level: risk.level,
+            risk_reasons: risk.reasons,
+            attempts: a.attempts,
+            created_at_unix_ms: ms(a.created_at),
+            updated_at_unix_ms: ms(a.updated_at),
+            decision: a.decision.map(Into::into),
+        }
+    }
+}
+
 impl From<pb::actions::DecisionPart> for DecisionPart {
     fn from(d: pb::actions::DecisionPart) -> Self {
         Self {
@@ -261,6 +337,22 @@ impl Transport {
         Ok(r.records.into_iter().map(Into::into).collect())
     }
 
+    /// One action, as the signed-in person may see it. NotFound (an error)
+    /// for an unknown key and for an action the fence hides alike.
+    pub async fn actions_get_action(&self, action_key: String) -> Result<Action, String> {
+        let action_key = action_key.trim().to_string();
+        if action_key.is_empty() {
+            return Err("an action key is required".into());
+        }
+        let mut client = self.actions_client().await?;
+        let a = client
+            .get_action(Request::new(pb::actions::GetActionRequest { action_key }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(a.into())
+    }
+
     /// The action approvals the signed-in person may answer, oldest first,
     /// each with its proposal's decision part.
     pub async fn actions_list_to_approve(&self) -> Result<Vec<ActionToApprove>, String> {
@@ -355,6 +447,51 @@ mod tests {
             assert!(v.get(k).is_some(), "missing {k}");
         }
         assert_eq!(v["options"][0]["ref"], "expedite_order@1");
+    }
+
+    #[test]
+    fn action_maps_its_target_risk_and_decision() {
+        let a: Action = pb::actions::Action {
+            key: "action:1".into(),
+            r#type: "expedite_order@1".into(),
+            target: Some(pb::actions::ActionTarget {
+                subject: "sale_order/7".into(),
+                system: "erp:odoo".into(),
+                kind: "sale.order".into(),
+            }),
+            resolved_target: Some(pb::actions::ResolvedTarget {
+                record_id: "sale.order/7".into(),
+                version: "ev_7".into(),
+                ..Default::default()
+            }),
+            payload_json: "{\"priority\":\"urgent\"}".into(),
+            state: "proposed".into(),
+            approval_id: "apr-1".into(),
+            assessment: Some(pb::actions::RiskAssessment {
+                level: "medium".into(),
+                reasons: vec!["outside content".into()],
+                ..Default::default()
+            }),
+            created_at: ts(1_800_000_000),
+            decision: Some(pb::actions::DecisionPart {
+                do_nothing_forecast: "cit-1".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .into();
+        assert_eq!(a.action_type, "expedite_order@1");
+        assert_eq!(a.subject, "sale_order/7");
+        assert_eq!(a.target_system, "erp:odoo");
+        assert_eq!(a.target_kind, "sale.order");
+        assert_eq!(a.target_record, "sale.order/7");
+        assert_eq!(a.target_version, "ev_7");
+        assert_eq!(a.risk_level, "medium");
+        assert_eq!(a.created_at_unix_ms, 1_800_000_000_000);
+        assert_eq!(a.decision.as_ref().unwrap().do_nothing_forecast, "cit-1");
+        let none: Action = pb::actions::Action { key: "action:2".into(), ..Default::default() }.into();
+        assert_eq!(none.decision, None);
+        assert_eq!(none.risk_level, "");
     }
 
     #[test]

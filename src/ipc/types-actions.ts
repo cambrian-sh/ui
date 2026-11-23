@@ -68,6 +68,40 @@ export interface DecisionRecord {
   missing: string[];
 }
 
+/** One action as its page shows it (ENG-2729); mirrors src-tauri/src/actions.rs Action. */
+export interface Action {
+  key: string;
+  namespace: string;
+  action_type: string;
+  operation: string;
+  subject: string;
+  target_system: string;
+  target_kind: string;
+  target_record: string;
+  target_version: string;
+  payload_json: string;
+  evidence: string[];
+  decision_objective: string;
+  proposed_by: string;
+  agent_id: string;
+  beneficiary: string;
+  cost: number;
+  currency: string;
+  state: string;
+  detail: string;
+  approval_id: string;
+  standing_id: string;
+  second_channel_id: string;
+  claim: string;
+  risk_level: string;
+  risk_reasons: string[];
+  attempts: number;
+  created_at_unix_ms: number;
+  updated_at_unix_ms: number;
+  /** Absent when the proposal stated no decision part. */
+  decision: DecisionPart | null;
+}
+
 /** A proposal's decision part, as the approver reads it before approving. */
 export interface DecisionPart {
   /** Alternatives considered besides the action and doing nothing. */

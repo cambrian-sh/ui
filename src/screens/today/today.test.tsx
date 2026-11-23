@@ -251,6 +251,7 @@ describe('Decision records on Today (ADR-0169 D9 — why an action was chosen)',
     render(<TodayConsole />);
     const card = await screen.findByRole('article', { name: 'Expedite SO-1' });
     expect(within(card).getByText('action:abc')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open the action' })).toBeTruthy(); // the action's page (ENG-2729)
     fireEvent.click(within(card).getByRole('button', { name: 'Decision record' }));
     await waitFor(() => expect(listDecisionRecords).toHaveBeenCalledWith('action:abc'));
     const rec = await screen.findByRole('article', { name: 'Decision decision:1' });

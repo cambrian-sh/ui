@@ -34,6 +34,7 @@ import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as IntegrationsIndexRouteImport } from './routes/integrations/index'
 import { Route as TasksTaskIdRouteImport } from './routes/tasks/$taskId'
 import { Route as IntegrationsSystemIdRouteImport } from './routes/integrations/$systemId'
+import { Route as TodayActionActionKeyRouteImport } from './routes/today_.action.$actionKey'
 
 const WatchRoute = WatchRouteImport.update({
   id: '/watch',
@@ -160,6 +161,11 @@ const IntegrationsSystemIdRoute = IntegrationsSystemIdRouteImport.update({
   path: '/integrations/$systemId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodayActionActionKeyRoute = TodayActionActionKeyRouteImport.update({
+  id: '/today_/action/$actionKey',
+  path: '/today/action/$actionKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/integrations/': typeof IntegrationsIndexRoute
   '/tasks/': typeof TasksIndexRoute
+  '/today/action/$actionKey': typeof TodayActionActionKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/integrations': typeof IntegrationsIndexRoute
   '/tasks': typeof TasksIndexRoute
+  '/today/action/$actionKey': typeof TodayActionActionKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/integrations/': typeof IntegrationsIndexRoute
   '/tasks/': typeof TasksIndexRoute
+  '/today_/action/$actionKey': typeof TodayActionActionKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -271,6 +280,7 @@ export interface FileRouteTypes {
     | '/tasks/$taskId'
     | '/integrations/'
     | '/tasks/'
+    | '/today/action/$actionKey'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -298,6 +308,7 @@ export interface FileRouteTypes {
     | '/tasks/$taskId'
     | '/integrations'
     | '/tasks'
+    | '/today/action/$actionKey'
   id:
     | '__root__'
     | '/'
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '/tasks/$taskId'
     | '/integrations/'
     | '/tasks/'
+    | '/today_/action/$actionKey'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -353,6 +365,7 @@ export interface RootRouteChildren {
   TasksTaskIdRoute: typeof TasksTaskIdRoute
   IntegrationsIndexRoute: typeof IntegrationsIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
+  TodayActionActionKeyRoute: typeof TodayActionActionKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -532,6 +545,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IntegrationsSystemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/today_/action/$actionKey': {
+      id: '/today_/action/$actionKey'
+      path: '/today/action/$actionKey'
+      fullPath: '/today/action/$actionKey'
+      preLoaderRoute: typeof TodayActionActionKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -561,6 +581,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksTaskIdRoute: TasksTaskIdRoute,
   IntegrationsIndexRoute: IntegrationsIndexRoute,
   TasksIndexRoute: TasksIndexRoute,
+  TodayActionActionKeyRoute: TodayActionActionKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { Badge, Button } from '@/design-system/components';
 import { ipc } from '@/ipc';
 import type { DecisionRecord, ExpectedOutcome, ForecastResult } from '@/ipc/types-actions';
@@ -16,6 +17,11 @@ export const ACTIONS_CAPABILITY = 'proposed-actions';
 export function normalizeActionKey(raw: string): string {
   const s = raw.trim();
   return s.startsWith('action/') ? s.slice('action/'.length) : s;
+}
+
+/** The path of an action's page (ENG-2729): under Today, open to members. */
+export function actionPath(actionKey: string): string {
+  return `/today/action/${encodeURIComponent(normalizeActionKey(actionKey))}`;
 }
 
 /** The forecast's point and interval, from its result named "forecast". */
@@ -89,6 +95,15 @@ export function DecisionRecords({ actionKey, onLookup }: { actionKey: string; on
         <p className="text-[12.5px] text-[var(--fg-muted)]">
           No decision record you may read for {actionKey}. An action has one only once it is approved, and you see it only if you may see what was approved.
         </p>
+      )}
+      {actionKey !== '' && (
+        <Link
+          to="/today/action/$actionKey"
+          params={{ actionKey }}
+          className="text-[12px] underline underline-offset-4 hover:text-[var(--fg-primary)]"
+        >
+          Open the page of {actionKey}
+        </Link>
       )}
       {records.data?.map((r) => <DecisionRecordCard key={r.id} record={r} />)}
     </section>

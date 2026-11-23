@@ -35,8 +35,10 @@ service ActionsPlane {
   rpc ListActionsToApprove(ListActionsToApproveRequest) returns (ListActionsToApproveResponse);
 
   // GetAction returns one action with its state read from the core action
-  // record. Operator-only: the full payload is other people's business.
-  // NotFound for an unknown key.
+  // record. The full payload is other people's business (ADR-0169 A1): an
+  // Operator reads any action; anyone else only an action whose payload the
+  // approval fence lets them see. NotFound for an unknown key and for a
+  // hidden action alike.
   rpc GetAction(GetActionRequest) returns (Action);
 
   // ProposeAction records a proposed action as the calling person and asks

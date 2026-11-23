@@ -1285,6 +1285,16 @@ async fn op_list_decision_records(
     transport.inner().clone().actions_list_decision_records(action_key).await
 }
 
+/// One action as the signed-in person may see it (its page, ENG-2729): an
+/// Operator any action, anyone else only one the approval fence lets them see.
+#[tauri::command(rename_all = "snake_case")]
+async fn op_get_action(
+    transport: State<'_, Transport>,
+    action_key: String,
+) -> Result<crate::actions::Action, String> {
+    transport.inner().clone().actions_get_action(action_key).await
+}
+
 /// The action approvals waiting for the signed-in person, each with its
 /// proposal's decision part, behind the same approval fence (ENG-2721).
 #[tauri::command(rename_all = "snake_case")]
@@ -3345,6 +3355,7 @@ pub fn run() {
             op_list_monitor_precision,
             op_list_decision_records,
             op_list_actions_to_approve,
+            op_get_action,
             op_get_telemetry_config,
             op_set_telemetry_config,
             op_set_telemetry_secret_key,
