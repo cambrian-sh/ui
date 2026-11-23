@@ -36,6 +36,13 @@ service TodayPlane {
   // from its closed items, noisiest first: the monitors the caller owns, or
   // every monitor for an Operator.
   rpc ListMonitorPrecision(ListMonitorPrecisionRequest) returns (ListMonitorPrecisionResponse);
+
+  // GetBurdenReport reports the burden of the items opened in a window, per
+  // person, role and monitor (ADR-0168 D10): items per day, time to first
+  // look and to close, closing reasons, escalations and approvals waiting.
+  // Operator-only: it names other people's workload. A first look is the
+  // first time an item was in a Today list the person read.
+  rpc GetBurdenReport(GetBurdenReportRequest) returns (GetBurdenReportResponse);
 }
 
 message ListTodayItemsRequest {
@@ -143,6 +150,54 @@ message ListMonitorPrecisionRequest {
 
 message ListMonitorPrecisionResponse {
   repeated MonitorPrecision monitors = 1;
+}
+
+message GetBurdenReportRequest {
+  // The window: items opened in [from, to). Both required, from before to.
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+}
+
+message GetBurdenReportResponse {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+  int32 days = 3;
+  // Each list is ordered by most items first. by_role groups people by the
+  // roles recorded with their latest read ("(no role recorded)" for people
+  // never seen reading).
+  repeated BurdenRow by_person = 4;
+  repeated BurdenRow by_role = 5;
+  repeated BurdenRow by_monitor = 6;
+}
+
+// Durations summarises durations in seconds; n = 0 means none.
+message Durations {
+  int32 n = 1;
+  double median_seconds = 2;
+  double mean_seconds = 3;
+}
+
+// BurdenRow is the burden of one person, role or monitor over the window.
+message BurdenRow {
+  string key = 1;
+  int32 items = 2;
+  double items_per_day = 3;
+  // items_by_day: items opened per UTC day (YYYY-MM-DD).
+  map<string, int32> items_by_day = 4;
+  // first_look: opening to the assignee's first look; not_looked the items
+  // the assignee has not looked at yet.
+  Durations first_look = 5;
+  int32 not_looked = 6;
+  // close: opening to closing; still_open the items not closed.
+  Durations close = 7;
+  int32 still_open = 8;
+  map<string, int32> closing_reasons = 9;
+  int32 escalations = 10;
+  // Approvals waiting at the person's reads (people and roles only): the
+  // mean of each day's most and the most on any day, over waiting_days.
+  int32 waiting_days = 11;
+  double approvals_waiting_avg = 12;
+  int32 approvals_waiting_max = 13;
 }
 
 message MonitorPrecision {
