@@ -47,6 +47,29 @@ export function createSetupMock() {
       match_equals: '', fields: {}, known_gaps: '', delivered: '', adapter_models: [], coverage: [], change_log_json: '',
     },
   ];
+  const day = 86_400_000;
+  const rts: s.ResponseTime[] = [
+    {
+      subject_kind: 'role', subject: 'maintenance_planner', display_name: '', version: 1, confirmed: null,
+      draft: { seconds: 4 * 3600, source: 'setup', by: 'user:ops-admin', at_unix_ms: now - day, reason: 'agreed with the plant' },
+    },
+    {
+      subject_kind: 'person', subject: 'ana', display_name: 'Ana Planner', version: 1, confirmed: null,
+      draft: { seconds: 2 * 3600, source: 'directory', by: 'scim:entra', at_unix_ms: now - day, reason: '' },
+    },
+  ];
+  const grants: s.RoleGrant[] = [
+    { principal_id: 'ana', display_name: 'Ana Planner', role: 'maintenance_planner', reviewed: false, reviewed_by: '', reviewed_at_unix_ms: 0, note: '' },
+  ];
+  const parseTime = (v: string): number => {
+    const t = v.trim();
+    if (/^\d+(\.\d+)?$/.test(t)) return Math.round(Number(t) * 3600);
+    const m = /^(\d+)(h|m)$/.exec(t);
+    if (!m) throw new Error(`response time "${v}" is neither hours nor a duration such as 4h`);
+    return Number(m[1]) * (m[2] === 'h' ? 3600 : 60);
+  };
+  const findRt = (kind: string, subject: string) =>
+    rts.find((x) => x.subject_kind === kind && x.subject === (kind === 'role' ? subject.trim().toLowerCase() : subject.trim()));
   return {
     async listKnowledgeSets(_namespace = ''): Promise<s.KnowledgeSet[]> {
       return sets.map((x) => ({ ...x }));
@@ -108,6 +131,49 @@ export function createSetupMock() {
       st.declared = true;
       st.change_log_json = changeLogJson;
       return { mapping_revision: st.mapping_revision, state: { ...st }, deduped: false };
+    },
+    async listResponseTimes(): Promise<s.ResponseTimes> {
+      return { attribute: 'sla_hours', times: rts.map((x) => ({ ...x })) };
+    },
+    async draftResponseTime(kind: string, subject: string, value: string, reason: string): Promise<s.ResponseTime> {
+      if (!reason.trim()) throw new Error('a reason is required');
+      const seconds = parseTime(value);
+      let r = findRt(kind, subject);
+      if (!r) {
+        r = { subject_kind: kind, subject: kind === 'role' ? subject.trim().toLowerCase() : subject.trim(), display_name: '', version: 0, draft: null, confirmed: null };
+        rts.push(r);
+      }
+      r.draft = { seconds, source: 'setup', by: 'user:you', at_unix_ms: Date.now(), reason };
+      r.version += 1;
+      return { ...r };
+    },
+    async confirmResponseTime(kind: string, subject: string, seconds: number, reason: string): Promise<s.ResponseTime> {
+      if (!reason.trim()) throw new Error('a reason is required');
+      const r = findRt(kind, subject);
+      if (!r?.draft) throw new Error(`no draft waits for ${kind} ${subject}`);
+      if (r.draft.seconds !== seconds) throw new Error('the draft changed since you saw it');
+      r.confirmed = { ...r.draft, by: 'user:you', at_unix_ms: Date.now(), reason };
+      r.draft = null;
+      r.version += 1;
+      return { ...r };
+    },
+    async rejectResponseTime(kind: string, subject: string, reason: string): Promise<s.ResponseTime> {
+      if (!reason.trim()) throw new Error('a reason is required');
+      const r = findRt(kind, subject);
+      if (!r) throw new Error(`no ${kind} ${subject}`);
+      r.draft = null;
+      r.version += 1;
+      return { ...r };
+    },
+    async listRoleGrants(): Promise<s.RoleGrant[]> {
+      return grants.map((g) => ({ ...g }));
+    },
+    async reviewRoleGrant(principalId: string, role: string, reason: string): Promise<s.RoleGrant> {
+      if (!reason.trim()) throw new Error('a reason is required');
+      const g = grants.find((x) => x.principal_id === principalId && x.role === role);
+      if (!g) throw new Error(`no mapping rule grants ${principalId} the role ${role}`);
+      Object.assign(g, { reviewed: true, reviewed_by: 'user:you', reviewed_at_unix_ms: Date.now(), note: reason });
+      return { ...g };
     },
   };
 }

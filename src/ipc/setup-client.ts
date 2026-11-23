@@ -3,7 +3,8 @@
  *
  * Every method invokes a Tauri command in src-tauri/src/setup.rs (+ lib.rs):
  * domain-knowledge review (capability `knowledge-review`), soft-cost
- * confirmation (`soft-costs`) and change-log connection (`ingress-studio`).
+ * confirmation (`soft-costs`), change-log connection (`ingress-studio`), and
+ * response times and role review (`org-directory`, ENG-2754).
  * `command_id` is generated in the Rust core; `reason` is the audit reason.
  */
 
@@ -67,4 +68,20 @@ export const setupClient = {
       change_log_json: changeLogJson,
       reason,
     }),
+  /** Every person and role response time, drafts and confirmed. */
+  listResponseTimes: (): Promise<s.ResponseTimes> => invoke<s.ResponseTimes>('op_setup_list_response_times'),
+  /** Enter a draft time for a role or a person: hours ("4") or a duration ("90m"). */
+  draftResponseTime: (subjectKind: string, subject: string, value: string, reason: string): Promise<s.ResponseTime> =>
+    invoke<s.ResponseTime>('op_setup_draft_response_time', { subject_kind: subjectKind, subject, value, reason }),
+  /** Confirm the waiting draft; `seconds` is the value you saw. */
+  confirmResponseTime: (subjectKind: string, subject: string, seconds: number, reason: string): Promise<s.ResponseTime> =>
+    invoke<s.ResponseTime>('op_setup_confirm_response_time', { subject_kind: subjectKind, subject, seconds, reason }),
+  /** Drop the waiting draft; a confirmed time stays. */
+  rejectResponseTime: (subjectKind: string, subject: string, reason: string): Promise<s.ResponseTime> =>
+    invoke<s.ResponseTime>('op_setup_reject_response_time', { subject_kind: subjectKind, subject, reason }),
+  /** Every role a mapping rule granted, with its review. */
+  listRoleGrants: (): Promise<s.RoleGrant[]> => invoke<s.RoleGrant[]>('op_setup_list_role_grants'),
+  /** Record that you reviewed a rule-derived role; the grant is unchanged. */
+  reviewRoleGrant: (principalId: string, role: string, reason: string): Promise<s.RoleGrant> =>
+    invoke<s.RoleGrant>('op_setup_review_role_grant', { principal_id: principalId, role, reason }),
 };

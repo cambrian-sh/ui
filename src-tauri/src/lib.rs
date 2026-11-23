@@ -1338,6 +1338,58 @@ async fn op_setup_confirm_soft_cost(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_response_times(transport: State<'_, Transport>) -> Result<crate::setup::ResponseTimes, String> {
+    transport.inner().clone().setup_list_response_times().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_draft_response_time(
+    transport: State<'_, Transport>,
+    subject_kind: String,
+    subject: String,
+    value: String,
+    reason: String,
+) -> Result<crate::setup::ResponseTime, String> {
+    transport.inner().clone().setup_draft_response_time(subject_kind, subject, value, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_confirm_response_time(
+    transport: State<'_, Transport>,
+    subject_kind: String,
+    subject: String,
+    seconds: i64,
+    reason: String,
+) -> Result<crate::setup::ResponseTime, String> {
+    transport.inner().clone().setup_confirm_response_time(subject_kind, subject, seconds, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_reject_response_time(
+    transport: State<'_, Transport>,
+    subject_kind: String,
+    subject: String,
+    reason: String,
+) -> Result<crate::setup::ResponseTime, String> {
+    transport.inner().clone().setup_reject_response_time(subject_kind, subject, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_role_grants(transport: State<'_, Transport>) -> Result<Vec<crate::setup::RoleGrant>, String> {
+    transport.inner().clone().setup_list_role_grants().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_review_role_grant(
+    transport: State<'_, Transport>,
+    principal_id: String,
+    role: String,
+    reason: String,
+) -> Result<crate::setup::RoleGrant, String> {
+    transport.inner().clone().setup_review_role_grant(principal_id, role, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 async fn op_setup_list_change_logs(
     transport: State<'_, Transport>,
     ingress_id: Option<String>,
@@ -3447,6 +3499,12 @@ pub fn run() {
             op_setup_confirm_soft_cost,
             op_setup_list_change_logs,
             op_setup_connect_change_log,
+            op_setup_list_response_times,
+            op_setup_draft_response_time,
+            op_setup_confirm_response_time,
+            op_setup_reject_response_time,
+            op_setup_list_role_grants,
+            op_setup_review_role_grant,
             op_list_monitor_precision,
             op_list_decision_records,
             op_list_actions_to_approve,

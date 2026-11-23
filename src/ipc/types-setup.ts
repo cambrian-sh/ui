@@ -1,6 +1,7 @@
 /* The setup checklist's types (ADR-0172 D8; ENG-2753): the wire shapes of
  * src-tauri/src/setup.rs, which maps the premium KnowledgeReview,
- * SoftCosts and ChangeLogSetup planes. Times are unix milliseconds (0 = none).
+ * SoftCosts and ChangeLogSetup planes, and the OrgDirectoryAdmin response
+ * times and role review (ENG-2754). Times are unix milliseconds (0 = none).
  */
 
 /** The capabilities the setup procedures' planes are advertised under. */
@@ -151,4 +152,43 @@ export interface ConnectedChangeLog {
   mapping_revision: number;
   state: ChangeLogState | null;
   deduped: boolean;
+}
+
+// ---- Response times and role review (ADR-0168 D3; ENG-2754) ----
+
+export interface ResponseTimeValue {
+  seconds: number;
+  /** directory (imported) | setup (entered on this screen) */
+  source: string;
+  by: string;
+  at_unix_ms: number;
+  reason: string;
+}
+
+/** A person's or a role's response time: the waiting draft and the time in force. */
+export interface ResponseTime {
+  /** person | role */
+  subject_kind: string;
+  subject: string;
+  display_name: string;
+  draft: ResponseTimeValue | null;
+  confirmed: ResponseTimeValue | null;
+  version: number;
+}
+
+export interface ResponseTimes {
+  /** The directory attribute person drafts are imported from; '' when none. */
+  attribute: string;
+  times: ResponseTime[];
+}
+
+/** A role a mapping rule granted a person, and its review (a record only). */
+export interface RoleGrant {
+  principal_id: string;
+  display_name: string;
+  role: string;
+  reviewed: boolean;
+  reviewed_by: string;
+  reviewed_at_unix_ms: number;
+  note: string;
 }

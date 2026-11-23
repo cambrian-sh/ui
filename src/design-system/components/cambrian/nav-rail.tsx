@@ -126,7 +126,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         path: "/setup",
         label: "Setup",
         icon: ClipboardCheck,
-        requiresAny: ["ingress-studio", "links", "knowledge-review", "soft-costs"],
+        requiresAny: ["ingress-studio", "links", "knowledge-review", "soft-costs", ORG_DIRECTORY_CAPABILITY],
       },
       { path: "/audit", label: "Audit", icon: ScrollText, requires: "audit" },
       { path: "/logs", label: "Logs", icon: FileText, requires: "kernel-logs" },

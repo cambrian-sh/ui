@@ -9,7 +9,10 @@
 //! - `cambrian.premium.planning.SoftCosts` (capability `soft-costs`,
 //!   ENG-2751): soft costs no person has confirmed, confirmed or fixed;
 //! - `cambrian.premium.changelog.ChangeLogSetup` (on the Ingress Studio's
-//!   server, capability `ingress-studio`, ENG-2752): each source's change log.
+//!   server, capability `ingress-studio`, ENG-2752): each source's change log;
+//! - `cambrian.premium.org.OrgDirectoryAdmin` (capability `org-directory`,
+//!   ENG-2754): response times per person and role, drafted then confirmed by
+//!   a person, and the review of roles mapping rules granted (ADR-0168 D3).
 //!
 //! A kernel without a plane does not advertise its capability; the checklist
 //! then shows that procedure as not available and never calls it. Every
@@ -28,6 +31,7 @@ use crate::transport::{map_status, new_command_id, AuthInterceptor, Transport, M
 
 use pb::changelog::change_log_setup_client::ChangeLogSetupClient;
 use pb::knowledge::knowledge_review_client::KnowledgeReviewClient;
+use pb::org::org_directory_admin_client::OrgDirectoryAdminClient;
 use pb::planning::soft_costs_client::SoftCostsClient;
 
 type Authed = InterceptedService<Channel, AuthInterceptor>;
@@ -305,6 +309,97 @@ pub struct ConnectedChangeLog {
     pub deduped: bool,
 }
 
+// ---- Response times and role review (ENG-2754) ----
+
+/// One drafted or confirmed response time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseTimeValue {
+    pub seconds: i64,
+    /// "directory" (imported) or "setup" (entered on this screen).
+    pub source: String,
+    pub by: String,
+    pub at_unix_ms: i64,
+    pub reason: String,
+}
+
+impl From<pb::org::ResponseTimeValue> for ResponseTimeValue {
+    fn from(v: pb::org::ResponseTimeValue) -> Self {
+        Self { seconds: v.seconds, source: v.source, by: v.by, at_unix_ms: v.at_unix_ms, reason: v.reason }
+    }
+}
+
+/// A person's or a role's response time: the waiting draft and the time in force.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseTime {
+    /// "person" or "role".
+    pub subject_kind: String,
+    pub subject: String,
+    pub display_name: String,
+    pub draft: Option<ResponseTimeValue>,
+    pub confirmed: Option<ResponseTimeValue>,
+    pub version: i32,
+}
+
+impl From<pb::org::ResponseTime> for ResponseTime {
+    fn from(r: pb::org::ResponseTime) -> Self {
+        Self {
+            subject_kind: r.subject_kind,
+            subject: r.subject,
+            display_name: r.display_name,
+            draft: r.draft.map(Into::into),
+            confirmed: r.confirmed.map(Into::into),
+            version: r.version,
+        }
+    }
+}
+
+/// Every response time, and the directory attribute person drafts come from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseTimes {
+    /// "" when the deployment names no attribute.
+    pub attribute: String,
+    pub times: Vec<ResponseTime>,
+}
+
+/// A role a mapping rule granted a person, and its review.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoleGrant {
+    pub principal_id: String,
+    pub display_name: String,
+    pub role: String,
+    pub reviewed: bool,
+    pub reviewed_by: String,
+    pub reviewed_at_unix_ms: i64,
+    pub note: String,
+}
+
+impl From<pb::org::RoleGrant> for RoleGrant {
+    fn from(g: pb::org::RoleGrant) -> Self {
+        Self {
+            principal_id: g.principal_id,
+            display_name: g.display_name,
+            role: g.role,
+            reviewed: g.reviewed,
+            reviewed_by: g.reviewed_by,
+            reviewed_at_unix_ms: g.reviewed_at_unix_ms,
+            note: g.note,
+        }
+    }
+}
+
+/// The two subject kinds a response time may have.
+pub const SUBJECT_KINDS: [&str; 2] = ["person", "role"];
+
+fn need_subject(kind: &str, subject: &str) -> Result<(), String> {
+    if !SUBJECT_KINDS.contains(&kind) {
+        return Err(format!("subject kind {kind:?} must be person or role"));
+    }
+    if subject.trim().is_empty() {
+        return Err(format!("a {kind} is required"));
+    }
+    Ok(())
+}
+
 fn need_reason(reason: &str) -> Result<(), String> {
     if reason.trim().is_empty() {
         return Err("a reason is required".into());
@@ -332,6 +427,123 @@ impl Transport {
         Ok(ChangeLogSetupClient::with_interceptor(channel, interceptor)
             .max_decoding_message_size(MAX_MESSAGE_BYTES)
             .max_encoding_message_size(MAX_MESSAGE_BYTES))
+    }
+
+    async fn org_setup_client(&self) -> Result<OrgDirectoryAdminClient<Authed>, String> {
+        let (channel, interceptor) = self.authed_channel().await?;
+        Ok(OrgDirectoryAdminClient::with_interceptor(channel, interceptor)
+            .max_decoding_message_size(MAX_MESSAGE_BYTES)
+            .max_encoding_message_size(MAX_MESSAGE_BYTES))
+    }
+
+    /// Every person and role response time, drafts and confirmed.
+    pub async fn setup_list_response_times(&self) -> Result<ResponseTimes, String> {
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .list_response_times(Request::new(pb::org::ListResponseTimesRequest {}))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(ResponseTimes { attribute: r.attribute, times: r.response_times.into_iter().map(Into::into).collect() })
+    }
+
+    /// Enter a draft time for a role or a person: hours ("4") or a duration ("90m").
+    pub async fn setup_draft_response_time(
+        &self,
+        subject_kind: String,
+        subject: String,
+        value: String,
+        reason: String,
+    ) -> Result<ResponseTime, String> {
+        need_reason(&reason)?;
+        need_subject(&subject_kind, &subject)?;
+        if value.trim().is_empty() {
+            return Err("a response time is required".into());
+        }
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .draft_response_time(Request::new(pb::org::DraftResponseTimeRequest {
+                command_id: new_command_id(),
+                reason,
+                subject_kind,
+                subject,
+                value,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.into())
+    }
+
+    /// Confirm the waiting draft; `seconds` is the value the person saw.
+    pub async fn setup_confirm_response_time(
+        &self,
+        subject_kind: String,
+        subject: String,
+        seconds: i64,
+        reason: String,
+    ) -> Result<ResponseTime, String> {
+        need_reason(&reason)?;
+        need_subject(&subject_kind, &subject)?;
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .confirm_response_time(Request::new(pb::org::ConfirmResponseTimeRequest {
+                command_id: new_command_id(),
+                reason,
+                subject_kind,
+                subject,
+                seconds,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.into())
+    }
+
+    /// Drop the waiting draft; a confirmed time stays.
+    pub async fn setup_reject_response_time(&self, subject_kind: String, subject: String, reason: String) -> Result<ResponseTime, String> {
+        need_reason(&reason)?;
+        need_subject(&subject_kind, &subject)?;
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .reject_response_time_draft(Request::new(pb::org::RejectResponseTimeDraftRequest {
+                command_id: new_command_id(),
+                reason,
+                subject_kind,
+                subject,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.into())
+    }
+
+    /// Every role a mapping rule granted, with its review.
+    pub async fn setup_list_role_grants(&self) -> Result<Vec<RoleGrant>, String> {
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .list_role_grants(Request::new(pb::org::ListRoleGrantsRequest {}))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.grants.into_iter().map(Into::into).collect())
+    }
+
+    /// Record that the person reviewed a rule-derived role; the grant is unchanged.
+    pub async fn setup_review_role_grant(&self, principal_id: String, role: String, reason: String) -> Result<RoleGrant, String> {
+        need_reason(&reason)?;
+        let mut client = self.org_setup_client().await?;
+        let r = client
+            .review_role_grant(Request::new(pb::org::ReviewRoleGrantRequest {
+                command_id: new_command_id(),
+                reason,
+                principal_id,
+                role,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(r.into())
     }
 
     /// The knowledge sets the caller may read, with their open counts.
@@ -569,6 +781,24 @@ mod tests {
         assert_eq!(s.mapping_revision, 4);
         assert_eq!(s.fields.get("model").map(String::as_str), Some("res_model"));
         assert!(s.coverage[0].confirmed);
+    }
+
+    #[test]
+    fn a_response_time_keeps_its_draft_and_confirmed_value() {
+        let r: ResponseTime = pb::org::ResponseTime {
+            subject_kind: "role".into(),
+            subject: "shift_lead".into(),
+            draft: Some(pb::org::ResponseTimeValue { seconds: 3600, source: "setup".into(), ..Default::default() }),
+            confirmed: None,
+            version: 2,
+            ..Default::default()
+        }
+        .into();
+        assert_eq!(r.draft.as_ref().map(|d| d.seconds), Some(3600));
+        assert!(r.confirmed.is_none());
+        assert!(need_subject("team", "x").is_err());
+        assert!(need_subject("role", " ").is_err());
+        assert!(need_subject("person", "ana").is_ok());
     }
 
     #[test]

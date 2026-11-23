@@ -77,6 +77,21 @@ service OrgDirectoryAdmin {
   // ── Keycloak reconcile (Operator) ──
   rpc GetReconcileStatus(GetReconcileStatusRequest) returns (ReconcileStatus);
   rpc RunReconcileNow(RunReconcileNowRequest) returns (ReconcileStatus);
+
+  // ── Response times and role review (ADR-0168 D3 as amended 2026-11-24) ──
+  // A confirmed time for a person or a role replaces a monitor's own response
+  // time for items routed there (person, then role, then the monitor). Person
+  // drafts come from the directory attribute the deployment names; role (and
+  // fixed person) drafts are entered here. A draft changes nothing until a
+  // person confirms it.
+  rpc ListResponseTimes(ListResponseTimesRequest) returns (ListResponseTimesResponse);
+  rpc DraftResponseTime(DraftResponseTimeRequest) returns (ResponseTime);
+  rpc ConfirmResponseTime(ConfirmResponseTimeRequest) returns (ResponseTime);
+  rpc RejectResponseTimeDraft(RejectResponseTimeDraftRequest) returns (ResponseTime);
+  // Roles mapping rules granted keep applying at once; a person records
+  // that they reviewed each one (a record only, no grant changes).
+  rpc ListRoleGrants(ListRoleGrantsRequest) returns (ListRoleGrantsResponse);
+  rpc ReviewRoleGrant(ReviewRoleGrantRequest) returns (RoleGrant);
 }
 
 message OrgAck {
@@ -403,4 +418,71 @@ message GetReconcileStatusRequest {}
 message RunReconcileNowRequest {
   string command_id = 1;
   string reason = 2;
+}
+
+// ── response times and role review ──
+
+message ResponseTimeValue {
+  int64 seconds = 1;
+  string source = 2;  // "directory" | "setup"
+  string by = 3;
+  int64 at_unix_ms = 4;
+  string reason = 5;
+}
+message ResponseTime {
+  string subject_kind = 1;  // "person" | "role"
+  string subject = 2;       // registry person id, or the role name (lower case)
+  ResponseTimeValue draft = 3;      // unset: no draft waits
+  ResponseTimeValue confirmed = 4;  // unset: none in force
+  int32 version = 5;
+  // display_name of a person subject, when the registry knows it.
+  string display_name = 6;
+}
+message ListResponseTimesRequest {}
+message ListResponseTimesResponse {
+  repeated ResponseTime response_times = 1;
+  // attribute is the directory attribute person drafts are imported from;
+  // "" when the deployment names none.
+  string attribute = 2;
+}
+message DraftResponseTimeRequest {
+  string command_id = 1;
+  string reason = 2;
+  string subject_kind = 3;
+  string subject = 4;
+  // value: hours as a number ("4") or a duration ("90m", "4h").
+  string value = 5;
+}
+message ConfirmResponseTimeRequest {
+  string command_id = 1;
+  string reason = 2;
+  string subject_kind = 3;
+  string subject = 4;
+  // seconds is the draft value the person saw; a changed draft is refused.
+  int64 seconds = 5;
+}
+message RejectResponseTimeDraftRequest {
+  string command_id = 1;
+  string reason = 2;
+  string subject_kind = 3;
+  string subject = 4;
+}
+message RoleGrant {
+  string principal_id = 1;
+  string display_name = 2;
+  string role = 3;
+  bool reviewed = 4;
+  string reviewed_by = 5;
+  int64 reviewed_at_unix_ms = 6;
+  string note = 7;
+}
+message ListRoleGrantsRequest {}
+message ListRoleGrantsResponse {
+  repeated RoleGrant grants = 1;
+}
+message ReviewRoleGrantRequest {
+  string command_id = 1;
+  string reason = 2;
+  string principal_id = 3;
+  string role = 4;
 }

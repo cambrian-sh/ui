@@ -11,10 +11,13 @@ import type {
   KnowledgeCandidate,
   KnowledgeDecision,
   KnowledgeValue,
+  ResponseTime,
+  RoleGrant,
   UnconfirmedCost,
 } from '@/ipc/types-setup';
 import { KNOWLEDGE_REVIEW_CAPABILITY, SOFT_COSTS_CAPABILITY } from '@/ipc/types-setup';
 import { errorMessage } from '@/lib/errorMessage';
+import { ORG_DIRECTORY_CAPABILITY } from '@/lib/hierarchy';
 import { useCapability, useCommandGate } from '@/lib/useCommandGate';
 import { useKernelQuery } from '@/lib/useKernelQuery';
 import { CoverageSection } from '@/screens/ingress-studio/CoverageSection';
@@ -29,6 +32,7 @@ export const SETUP_CAPABILITIES = [
   LINKS_CAPABILITY,
   KNOWLEDGE_REVIEW_CAPABILITY,
   SOFT_COSTS_CAPABILITY,
+  ORG_DIRECTORY_CAPABILITY,
 ] as const;
 
 const input =
@@ -43,15 +47,15 @@ const muted = 'text-[12.5px] leading-[1.55] text-[var(--fg-muted)]';
  * actions where the kernel serves a call for them, and says plainly when it
  * does not. It is a thin reader of existing calls: mappings and history
  * coverage (Ingress Studio), identity links, change logs, domain knowledge
- * and soft costs. Organisation roles and response times have no call yet
- * (ENG-2754). The layout stays minimal on purpose: the owner decides the
- * product UI.
+ * and soft costs, and organisation roles and response times (ENG-2754). The
+ * layout stays minimal on purpose: the owner decides the product UI.
  */
 export function SetupConsole() {
   const studio = useCapability(INGRESS_STUDIO_CAPABILITY);
   const links = useCapability(LINKS_CAPABILITY);
   const knowledge = useCapability(KNOWLEDGE_REVIEW_CAPABILITY);
   const costs = useCapability(SOFT_COSTS_CAPABILITY);
+  const org = useCapability(ORG_DIRECTORY_CAPABILITY);
   const gate = useCommandGate('confirm setup drafts');
 
   return (
@@ -82,8 +86,9 @@ export function SetupConsole() {
         <Procedure title="Soft costs" available={costs} missing="soft-cost confirmation">
           <SoftCostsProcedure blocked={gate} />
         </Procedure>
-        <Procedure title="Organisation roles and response times" available={false} missing="">
-          {null}
+        <Procedure title="Organisation roles and response times" available={org} missing="the organisation directory">
+          <ResponseTimesProcedure blocked={gate} />
+          <RoleGrantsProcedure blocked={gate} />
         </Procedure>
       </div>
     </ScrollArea>
@@ -596,6 +601,215 @@ function SoftCostRow({ cost, blocked, onDone }: { cost: UnconfirmedCost; blocked
         </Button>
       </div>
       {sent && <p className={muted}>{sent}</p>}
+      {error != null && <Failure error={error} />}
+    </div>
+  );
+}
+
+// ---- Organisation roles and response times (ADR-0168 D3; ENG-2754) ----
+
+/** A response time in seconds as hours and minutes ("4h", "1h30m", "45m"). */
+export function formatSeconds(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  if (h && m) return `${h}h${m}m`;
+  if (h) return `${h}h`;
+  return `${m}m`;
+}
+
+function ResponseTimesProcedure({ blocked }: { blocked?: string }) {
+  const times = useKernelQuery(['setup-response-times'], () => ipc.listResponseTimes());
+  if (times.error) return <Failure error={times.error} />;
+  const data = times.data;
+  const list = data?.times ?? [];
+  const refetch = () => void times.refetch();
+  return (
+    <>
+      <p className={muted}>
+        A confirmed time for a person or a role replaces a monitor&apos;s own response time for the items routed there: the
+        person&apos;s time first, then the role&apos;s, then the monitor&apos;s. A draft changes nothing until a person confirms it.
+        {data && (data.attribute ? ` Person drafts are imported from the directory attribute "${data.attribute}".` : ' No directory attribute is named, so no person time is imported.')}
+      </p>
+      {list.length === 0 ? (
+        <Done text="No response time is drafted or confirmed yet." />
+      ) : (
+        list.map((r) => <ResponseTimeRow key={`${r.subject_kind}:${r.subject}`} rt={r} blocked={blocked} onDone={refetch} />)
+      )}
+      <DraftResponseTimeForm blocked={blocked} onDone={refetch} />
+    </>
+  );
+}
+
+function ResponseTimeRow({ rt, blocked, onDone }: { rt: ResponseTime; blocked?: string; onDone: () => void }) {
+  const reason = useReasonGate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const name = rt.display_name ? `${rt.display_name} (${rt.subject})` : rt.subject;
+  const label = `${rt.subject_kind} ${rt.subject}`;
+  const act = async (confirm: boolean) => {
+    if (!rt.draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (confirm) await ipc.confirmResponseTime(rt.subject_kind, rt.subject, rt.draft.seconds, reason.reason.trim());
+      else await ipc.rejectResponseTime(rt.subject_kind, rt.subject, reason.reason.trim());
+      reason.reset();
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disabled = busy || Boolean(blocked);
+  return (
+    <div aria-label={label} role="group" className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+      <p className="text-[12.5px]">
+        <Badge variant="outline">{rt.subject_kind}</Badge> <span className="font-medium">{name}</span>{' '}
+        <span className={muted}>
+          {rt.confirmed ? `in force: ${formatSeconds(rt.confirmed.seconds)}, confirmed by ${rt.confirmed.by}` : 'none in force'}
+        </span>
+      </p>
+      {rt.draft && (
+        <>
+          <p className="text-[12.5px]">
+            Draft: {formatSeconds(rt.draft.seconds)}{' '}
+            <span className={muted}>
+              {rt.draft.source === 'directory' ? 'imported from the directory' : `entered by ${rt.draft.by}`}
+            </span>
+          </p>
+          <ReasonField gate={reason} id={`rt-${rt.subject_kind}-${rt.subject}`} disabled={disabled} />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={disabled || !reason.satisfied} onClick={() => void act(true)}>
+              Confirm
+            </Button>
+            <Button size="sm" variant="secondary" disabled={disabled || !reason.satisfied} onClick={() => void act(false)}>
+              Reject
+            </Button>
+          </div>
+        </>
+      )}
+      {error != null && <Failure error={error} />}
+    </div>
+  );
+}
+
+function DraftResponseTimeForm({ blocked, onDone }: { blocked?: string; onDone: () => void }) {
+  const [kind, setKind] = useState('role');
+  const [subject, setSubject] = useState('');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const reason = useReasonGate();
+  const disabled = busy || Boolean(blocked);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await ipc.draftResponseTime(kind, subject.trim(), value.trim(), reason.reason.trim());
+      setSubject('');
+      setValue('');
+      reason.reset();
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details>
+      <summary className="cursor-pointer text-[12.5px] font-medium">Enter a response time</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <div className="grid grid-cols-3 gap-2">
+          <label className="flex flex-col gap-0.5 text-[11.5px] text-[var(--fg-secondary)]">
+            For a
+            <select className={input} value={kind} disabled={disabled} onChange={(e) => setKind(e.target.value)}>
+              <option value="role">role</option>
+              <option value="person">person</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-0.5 text-[11.5px] text-[var(--fg-secondary)]">
+            {kind === 'role' ? 'Role name (as monitors name it)' : 'Person id'}
+            <input className={input} value={subject} disabled={disabled} onChange={(e) => setSubject(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-0.5 text-[11.5px] text-[var(--fg-secondary)]">
+            Response time (hours, or 90m)
+            <input className={input} value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} />
+          </label>
+        </div>
+        <ReasonField gate={reason} id="rt-draft-reason" disabled={disabled} />
+        <div>
+          <Button size="sm" disabled={disabled || !reason.satisfied || !subject.trim() || !value.trim()} onClick={() => void save()}>
+            Save as draft
+          </Button>
+        </div>
+        <p className={muted}>It is a draft: a person confirms it before it applies.</p>
+        {error != null && <Failure error={error} />}
+      </div>
+    </details>
+  );
+}
+
+function RoleGrantsProcedure({ blocked }: { blocked?: string }) {
+  const grants = useKernelQuery(['setup-role-grants'], () => ipc.listRoleGrants());
+  if (grants.error) return <Failure error={grants.error} />;
+  const list = grants.data ?? [];
+  return (
+    <>
+      <h4 className="mt-2 text-[12.5px] font-medium">Roles from mapping rules</h4>
+      <p className={muted}>These roles already apply. Marking one reviewed records that a person checked it; it changes no grant.</p>
+      {list.length === 0 ? (
+        <Done text="No mapping rule grants a role yet." />
+      ) : (
+        list.map((g) => (
+          <RoleGrantRow key={`${g.principal_id}:${g.role}`} grant={g} blocked={blocked} onDone={() => void grants.refetch()} />
+        ))
+      )}
+    </>
+  );
+}
+
+function RoleGrantRow({ grant, blocked, onDone }: { grant: RoleGrant; blocked?: string; onDone: () => void }) {
+  const reason = useReasonGate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const label = `${grant.role} of ${grant.principal_id}`;
+  const review = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await ipc.reviewRoleGrant(grant.principal_id, grant.role, reason.reason.trim());
+      reason.reset();
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disabled = busy || Boolean(blocked);
+  return (
+    <div aria-label={label} role="group" className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+      <p className="text-[12.5px]">
+        <span className="font-medium">{grant.display_name || grant.principal_id}</span> has the role{' '}
+        <span className="font-medium">{grant.role}</span>{' '}
+        {grant.reviewed ? (
+          <Badge variant="outline">reviewed by {grant.reviewed_by}</Badge>
+        ) : (
+          <Badge variant="outline">not reviewed</Badge>
+        )}
+      </p>
+      {!grant.reviewed && (
+        <>
+          <ReasonField gate={reason} id={`grant-${grant.principal_id}-${grant.role}`} disabled={disabled} />
+          <div>
+            <Button size="sm" disabled={disabled || !reason.satisfied} onClick={() => void review()}>
+              Mark reviewed
+            </Button>
+          </div>
+        </>
+      )}
       {error != null && <Failure error={error} />}
     </div>
   );
