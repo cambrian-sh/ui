@@ -150,6 +150,9 @@ message Action {
   int32 attempts = 28;
   google.protobuf.Timestamp created_at = 29;
   google.protobuf.Timestamp updated_at = 30;
+  // decision is the decision part the proposal stated (unset when it stated
+  // none). The decision record written at approval is built from it.
+  DecisionPart decision = 31;
 }
 
 // ActionToApprove is one pending approval item of an action.
@@ -195,6 +198,58 @@ message ProposalFields {
   // standing names a standing authorization to run under, used only when the
   // risk rule lets the action run without a person.
   string standing = 13;
+  // decision is what the decision record is written from at approval
+  // (ADR-0169 D9, ADR-0171 D1). Optional: a part left out is recorded as
+  // missing on the record, and a missing do-nothing forecast keeps the
+  // decision out of learning. Not part of the action key.
+  DecisionPart decision = 14;
+}
+
+// DecisionPart is the decision part of a proposal: the alternatives the
+// proposer considered, the outcome it expects with its check date, and the
+// do-nothing forecast it made.
+message DecisionPart {
+  // options are the alternatives considered besides the proposed action and
+  // doing nothing (both are always on the record).
+  repeated DecisionOption options = 1;
+  // expected is the outcome the action should bring and when it is checked.
+  ExpectedOutcome expected = 2;
+  // do_nothing_forecast is the citation id of a method run (RunMethod)
+  // forecasting the success measure at the check date if nobody acts. It
+  // is read and frozen at approval, as the proposer.
+  string do_nothing_forecast = 3;
+}
+
+// DecisionOption is one option considered.
+message DecisionOption {
+  string id = 1;
+  string summary = 2;
+  // ref is what the option points at: an action type "<id>@<version>", a
+  // proposal or a study candidate id. Optional.
+  string ref = 3;
+}
+
+// ExpectedOutcome is the expected outcome with its check date.
+message ExpectedOutcome {
+  // measure is the success measure (the decision objective's).
+  string measure = 1;
+  // statement says the expectation in words.
+  string statement = 2;
+  // value and unit state it as a number, when it is one.
+  optional double value = 3;
+  string unit = 4;
+  // check_at is when the outcome is checked; the outcome evaluator reads it
+  // then (ADR-0171 D1).
+  google.protobuf.Timestamp check_at = 5;
+  // entity and property name where the outcome is read at check_at: an
+  // object of the proposal's namespace and one of its number properties
+  // (property empty means measure). Without them the evaluation is
+  // "cannot measure", never a success.
+  string entity = 6;
+  string property = 7;
+  // better is the direction of improvement: "higher", "lower" or empty
+  // (then read from value against the do-nothing forecast).
+  string better = 8;
 }
 
 // ---------------------------------------------------------------------------
