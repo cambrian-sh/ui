@@ -1,0 +1,134 @@
+// The domain-knowledge review plane (ADR-0172 D8 setup procedures,
+// ADR-0166 D3; ENG-2750).
+//
+// A drafted knowledge set (a customer's FMEA and the like) is confirmed in one
+// review by a person: every open candidate is kept, fixed or rejected, and the
+// review raises one approval routed to the owner of the set's area. This
+// service is that review's transport on the operator plane, mounted via
+// Registry.AddGRPCService behind the same operator auth as everything else.
+// It is the same flow as the submit_knowledge_review tool.
+//
+// The caller is the authenticated person; no request names someone else. A
+// set or candidate the caller may not read is not shown: an unreadable set
+// answers NotFound, like an unknown one, and unreadable candidates are only
+// counted. Submitting is a command: it carries a command_id, runs through the
+// audited operator mutation lane and is idempotent on command_id. Nothing is
+// committed until a person answers the approval on the hub.
+syntax = "proto3";
+
+package cambrian.premium.knowledge;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/knowledge;knowledgepb";
+
+import "google/protobuf/timestamp.proto";
+
+service KnowledgeReview {
+  // ListKnowledgeSets lists the knowledge sets the caller may read, with
+  // their open candidate counts.
+  rpc ListKnowledgeSets(ListKnowledgeSetsRequest) returns (ListKnowledgeSetsResponse);
+
+  // GetKnowledgeSetReview returns one set and its candidates still open for
+  // review that the caller may read.
+  rpc GetKnowledgeSetReview(GetKnowledgeSetReviewRequest) returns (KnowledgeSetReview);
+
+  // SubmitKnowledgeReview submits the caller's review of one set: a decision
+  // per candidate the caller changes; listed candidates without one are kept
+  // unchanged. It raises one approval; nothing commits before it is answered.
+  rpc SubmitKnowledgeReview(SubmitKnowledgeReviewRequest) returns (SubmitKnowledgeReviewResponse);
+}
+
+message ListKnowledgeSetsRequest {
+  // namespace defaults to "default".
+  string namespace = 1;
+}
+
+message ListKnowledgeSetsResponse {
+  repeated KnowledgeSet sets = 1;
+}
+
+message KnowledgeSet {
+  string set_id = 1;
+  string title = 2;
+  string scope = 3;
+  int32 revision = 4;
+  // area_owner is the person the review's approval goes to first.
+  string area_owner = 5;
+  // drafting is set while the set's drafting is incomplete; such a set
+  // cannot be reviewed yet.
+  string drafting = 6;
+  // open counts the open candidates the caller may read; hidden the others.
+  int32 open = 7;
+  int32 hidden = 8;
+}
+
+message GetKnowledgeSetReviewRequest {
+  string namespace = 1;
+  string set_id = 2;
+}
+
+message KnowledgeSetReview {
+  KnowledgeSet set = 1;
+  repeated KnowledgeCandidate candidates = 2;
+}
+
+// KnowledgeCandidate is one drafted item waiting for the review.
+message KnowledgeCandidate {
+  string candidate_id = 1;
+  string kind = 2;
+  string entity_id = 3;
+  repeated KnowledgeValue values = 4;
+  string evidence_id = 5;
+  repeated KnowledgeCitation citations = 6;
+  string asserted_by = 7;
+  google.protobuf.Timestamp asserted_at = 8;
+  // decided is the item's committed state when this candidate reopens a
+  // decided item; empty for a new one.
+  string decided = 9;
+  repeated string classification = 10;
+}
+
+// KnowledgeValue is one value: type is text, number, date, entity or decimal,
+// and the matching field carries it.
+message KnowledgeValue {
+  string predicate = 1;
+  string type = 2;
+  string text = 3;
+  double number = 4;
+  google.protobuf.Timestamp date = 5;
+  string entity_ref = 6;
+  string decimal = 7;
+}
+
+message KnowledgeCitation {
+  string evidence_id = 1;
+  string span = 2;
+}
+
+message SubmitKnowledgeReviewRequest {
+  string namespace = 1;
+  string set_id = 2;
+  // candidate_ids are every candidate the review covers.
+  repeated string candidate_ids = 3;
+  repeated KnowledgeDecision decisions = 4;
+  string reason = 5;
+  string command_id = 6;
+}
+
+// KnowledgeDecision is the reviewer's decision on one candidate: action is
+// keep, fix or reject. A fix carries the values changed (amend) and may
+// replace the citations.
+message KnowledgeDecision {
+  string candidate_id = 1;
+  string action = 2;
+  repeated KnowledgeValue amend = 3;
+  repeated KnowledgeCitation citations = 4;
+}
+
+message SubmitKnowledgeReviewResponse {
+  string approval_id = 1;
+  string state = 2;
+  string beneficiary = 3;
+  string preview = 4;
+  // deduped: the command_id was already applied; approval_id is empty then.
+  bool deduped = 5;
+}

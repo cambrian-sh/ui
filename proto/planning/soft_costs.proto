@@ -1,0 +1,97 @@
+// The soft-cost confirmation plane (ADR-0172 D8 setup procedures, ADR-0170
+// D5, ADR-0163 D4 and D6; ENG-2751).
+//
+// A soft rule's cost may be drafted from the company's data; it is used in
+// planning only once a person confirms it. A cost lives on a rule version, so
+// confirming it is a version: the next version with the cost marked confirmed
+// (or with the figure a person fixed), proposed here and activated only when
+// the rule's owner approves it on the hub. The proposer never approves it.
+//
+// Mounted via Registry.AddGRPCService behind the same operator auth as
+// everything else. The caller is the authenticated person; no request names
+// someone else. Rules the caller may not read are not listed and answer
+// NotFound. ConfirmCost is a command: it carries a command_id, runs through
+// the audited operator mutation lane and is idempotent on command_id.
+syntax = "proto3";
+
+package cambrian.premium.planning;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/planning;planningpb";
+
+import "google/protobuf/timestamp.proto";
+
+service SoftCosts {
+  // ListUnconfirmedCosts lists the soft rules the caller may read whose
+  // latest version carries a cost no person has confirmed.
+  rpc ListUnconfirmedCosts(ListUnconfirmedCostsRequest) returns (ListUnconfirmedCostsResponse);
+
+  // ConfirmCost proposes the next version of a rule with its cost confirmed,
+  // or fixed, and asks the rule's owner to activate it.
+  rpc ConfirmCost(ConfirmCostRequest) returns (ConfirmCostResponse);
+}
+
+message ListUnconfirmedCostsRequest {}
+
+message ListUnconfirmedCostsResponse {
+  repeated UnconfirmedCost costs = 1;
+}
+
+message UnconfirmedCost {
+  string rule_id = 1;
+  int32 version = 2;
+  // owner is the person who approves the confirmation.
+  string owner = 3;
+  string expression = 4;
+  string amount = 5;
+  string currency = 6;
+  string unit = 7;
+  // source says what the cost was drafted from.
+  string source = 8;
+  repeated string classification = 9;
+  repeated string evidence_refs = 10;
+}
+
+message ConfirmCostRequest {
+  string rule_id = 1;
+  // version is the version whose cost is confirmed; it must be the latest.
+  int32 version = 2;
+  // fix replaces the drafted figure; absent: the drafted cost is confirmed.
+  CostFix fix = 3;
+  // expiry_hours is how long the owner's approval stays open.
+  double expiry_hours = 4;
+  // backtest bounds the backtest the activation carries (ADR-0163 D6).
+  Backtest backtest = 5;
+  string reason = 6;
+  string command_id = 7;
+}
+
+message CostFix {
+  string amount = 1;
+  // currency and unit default to the drafted ones.
+  string currency = 2;
+  string unit = 3;
+  // note says why the figure changed (required).
+  string note = 4;
+}
+
+message Backtest {
+  repeated string entities = 1;
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  // step is a duration such as "24h".
+  string step = 4;
+  int32 max_evaluations = 5;
+}
+
+message ConfirmCostResponse {
+  // rule is the proposed version, "<id>@<version>".
+  string rule = 1;
+  string approval_id = 2;
+  string state = 3;
+  string beneficiary = 4;
+  string preview = 5;
+  // joined: an activation of this exact version was already pending.
+  bool joined = 6;
+  // deduped: the command_id was already applied; nothing else is set.
+  bool deduped = 7;
+}

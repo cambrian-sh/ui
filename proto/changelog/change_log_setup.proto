@@ -1,0 +1,91 @@
+// The change-log setup procedure (ADR-0172 D8 setup procedures, ADR-0162 D6;
+// ENG-2752).
+//
+// A source may keep a field-level change log (an ERP's field tracking, change
+// documents, an audit table). Connecting it is one step of setting a customer
+// up: this service lists, per ingress, whether a change log is connected,
+// what it covers, whether the transport delivers its rows, and whether a
+// person confirmed the coverage it drafts; and it connects (or disconnects)
+// one by saving a new mapping revision through the studio's one save path.
+// The person then confirms the mapping and its coverage with the existing
+// IngressStudioAdmin calls (ConfirmMapping, ConfirmCoverage); connecting a
+// change log never arms anything.
+//
+// Mounted via Registry.AddGRPCService behind the same operator auth as the
+// studio; the operator role gate's naming rule applies (List* is a read,
+// Connect* a command). ConnectChangeLog runs through the audited operator
+// mutation lane and is idempotent on command_id.
+syntax = "proto3";
+
+package cambrian.premium.changelog;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/changelog;changelogpb";
+
+service ChangeLogSetup {
+  // ListChangeLogs lists the change-log state of every ingress that is not
+  // retired, or of one ingress when ingress_id is set.
+  rpc ListChangeLogs(ListChangeLogsRequest) returns (ListChangeLogsResponse);
+
+  // ConnectChangeLog writes a change-log declaration onto the ingress's
+  // latest mapping (which must be base_revision) as a new mapping revision.
+  // An empty change_log_json disconnects the change log.
+  rpc ConnectChangeLog(ConnectChangeLogRequest) returns (ConnectChangeLogResponse);
+}
+
+message ListChangeLogsRequest {
+  string ingress_id = 1;
+}
+
+message ListChangeLogsResponse {
+  repeated ChangeLogState ingresses = 1;
+}
+
+message ChangeLogState {
+  string ingress_id = 1;
+  string display_name = 2;
+  string state = 3;
+  int32 mapping_revision = 4;
+  // declared: the latest mapping revision declares a change log.
+  bool declared = 5;
+  string match_path = 6;
+  string match_equals = 7;
+  // fields maps each logged source field to the property it changes.
+  map<string, string> fields = 8;
+  string known_gaps = 9;
+  // delivered: yes, no or unknown — does the latest transport revision
+  // deliver rows the change log's match selects?
+  string delivered = 10;
+  // adapter_models are the linked ERP adapter's models that keep a change
+  // log: what the source offers, connected or not.
+  repeated string adapter_models = 11;
+  repeated ChangeLogCoverage coverage = 12;
+  // change_log_json is the declaration as stored; empty when none.
+  string change_log_json = 13;
+}
+
+message ChangeLogCoverage {
+  string kind = 1;
+  string property = 2;
+  string coverage = 3;
+  string known_gaps = 4;
+  bool confirmed = 5;
+}
+
+message ConnectChangeLogRequest {
+  string ingress_id = 1;
+  // base_revision is the mapping revision the declaration was written
+  // against; a newer revision refuses the connection.
+  int32 base_revision = 2;
+  // change_log_json is the ingress-mapping/v1 change_log object; empty
+  // disconnects.
+  string change_log_json = 3;
+  string reason = 4;
+  string command_id = 5;
+}
+
+message ConnectChangeLogResponse {
+  // mapping_revision is the new revision; 0 when deduped.
+  int32 mapping_revision = 1;
+  ChangeLogState state = 2;
+  bool deduped = 3;
+}

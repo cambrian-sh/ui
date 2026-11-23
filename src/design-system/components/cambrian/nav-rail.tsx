@@ -23,6 +23,7 @@ import {
   Workflow,
   FileText,
   Sun,
+  ClipboardCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/design-system/lib/utils";
@@ -119,6 +120,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { path: "/scope", label: "Access policy", icon: ShieldCheck, requires: "access-policy" },
       // ADR-0142 D5/D6 (stage 2, premium): org tree, mapping rules, SCIM, reconcile.
       { path: "/organisation", label: "Organisation", icon: Building2, requires: ORG_DIRECTORY_CAPABILITY },
+      // ADR-0172 D8 (ENG-2753): the setup procedures as one checklist; shown
+      // when the kernel serves any of them (SETUP_CAPABILITIES in SetupConsole).
+      {
+        path: "/setup",
+        label: "Setup",
+        icon: ClipboardCheck,
+        requiresAny: ["ingress-studio", "links", "knowledge-review", "soft-costs"],
+      },
       { path: "/audit", label: "Audit", icon: ScrollText, requires: "audit" },
       { path: "/logs", label: "Logs", icon: FileText, requires: "kernel-logs" },
       { path: "/plugins", label: "Plugins", icon: Blocks },

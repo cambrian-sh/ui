@@ -17,6 +17,7 @@ pub mod oidc;
 pub mod org;
 pub mod pb;
 pub mod policy;
+pub mod setup;
 pub mod skills;
 pub mod state;
 pub mod substrate;
@@ -1270,6 +1271,93 @@ async fn op_list_monitor_precision(
     transport: State<'_, Transport>,
 ) -> Result<Vec<crate::today::MonitorPrecision>, String> {
     transport.inner().clone().today_list_monitor_precision().await
+}
+
+// ---- Setup checklist (ADR-0172 D8, ENG-2753) ----
+//
+// The setup procedures' premium planes: domain-knowledge review
+// (`knowledge-review`), soft-cost confirmation (`soft-costs`) and change-log
+// connection (`ingress-studio`). Each command carries a core-generated
+// command_id and the person's reason.
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_knowledge_sets(
+    transport: State<'_, Transport>,
+    namespace: Option<String>,
+) -> Result<Vec<crate::setup::KnowledgeSet>, String> {
+    transport.inner().clone().setup_list_knowledge_sets(namespace.unwrap_or_default()).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_get_knowledge_review(
+    transport: State<'_, Transport>,
+    namespace: Option<String>,
+    set_id: String,
+) -> Result<crate::setup::KnowledgeSetReview, String> {
+    transport.inner().clone().setup_get_knowledge_review(namespace.unwrap_or_default(), set_id).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_submit_knowledge_review(
+    transport: State<'_, Transport>,
+    namespace: Option<String>,
+    set_id: String,
+    candidate_ids: Vec<String>,
+    decisions: Vec<crate::setup::KnowledgeDecision>,
+    reason: String,
+) -> Result<crate::setup::SubmittedReview, String> {
+    transport
+        .inner()
+        .clone()
+        .setup_submit_knowledge_review(namespace.unwrap_or_default(), set_id, candidate_ids, decisions, reason)
+        .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_soft_costs(
+    transport: State<'_, Transport>,
+) -> Result<Vec<crate::setup::UnconfirmedCost>, String> {
+    transport.inner().clone().setup_list_soft_costs().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_confirm_soft_cost(
+    transport: State<'_, Transport>,
+    rule_id: String,
+    version: i32,
+    fix: Option<crate::setup::CostFix>,
+    expiry_hours: f64,
+    backtest: crate::setup::CostBacktest,
+    reason: String,
+) -> Result<crate::setup::ConfirmedCost, String> {
+    transport
+        .inner()
+        .clone()
+        .setup_confirm_soft_cost(rule_id, version, fix, expiry_hours, backtest, reason)
+        .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_change_logs(
+    transport: State<'_, Transport>,
+    ingress_id: Option<String>,
+) -> Result<Vec<crate::setup::ChangeLogState>, String> {
+    transport.inner().clone().setup_list_change_logs(ingress_id.unwrap_or_default()).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_connect_change_log(
+    transport: State<'_, Transport>,
+    ingress_id: String,
+    base_revision: i32,
+    change_log_json: String,
+    reason: String,
+) -> Result<crate::setup::ConnectedChangeLog, String> {
+    transport
+        .inner()
+        .clone()
+        .setup_connect_change_log(ingress_id, base_revision, change_log_json, reason)
+        .await
 }
 
 // ---- Decision records (premium ActionsPlane, capability `proposed-actions`; ADR-0169 D9, ENG-2697) ----
@@ -3352,6 +3440,13 @@ pub fn run() {
             op_telegram_set_enabled,
             op_list_today_items,
             op_close_today_item,
+            op_setup_list_knowledge_sets,
+            op_setup_get_knowledge_review,
+            op_setup_submit_knowledge_review,
+            op_setup_list_soft_costs,
+            op_setup_confirm_soft_cost,
+            op_setup_list_change_logs,
+            op_setup_connect_change_log,
             op_list_monitor_precision,
             op_list_decision_records,
             op_list_actions_to_approve,

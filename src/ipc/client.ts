@@ -16,6 +16,7 @@ import * as t from './types';
 import { accountsClient } from './accounts-client';
 import { actionsClient } from './actions-client';
 import { hierarchyClient } from './hierarchy-client';
+import { setupClient } from './setup-client';
 import { todayClient } from './today-client';
 
 export const ipc = {
@@ -27,6 +28,8 @@ export const ipc = {
   ...todayClient,
   // ADR-0169 D9 (premium, capability proposed-actions): src-tauri/src/actions.rs.
   ...actionsClient,
+  // ADR-0172 D8 (premium setup procedures' planes): src-tauri/src/setup.rs.
+  ...setupClient,
 
   // ----- 9 existing Tauri commands (per ui/src-tauri/src/lib.rs) -----
 

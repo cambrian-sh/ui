@@ -67,6 +67,14 @@ fn main() {
                 // read here for an action's decision records. Gated on
                 // "proposed-actions", reported post-Build.
                 "../proto/actions/actions.proto",
+                // ADR-0172 D8 (ENG-2753): the setup procedures' premium planes
+                // read and answered by the setup checklist — domain-knowledge
+                // review ("knowledge-review"), soft-cost confirmation
+                // ("soft-costs") and change-log connection (on the Ingress
+                // Studio's server, "ingress-studio").
+                "../proto/knowledge/knowledge_review.proto",
+                "../proto/planning/soft_costs.proto",
+                "../proto/changelog/change_log_setup.proto",
             ],
             &["../proto"],
         )
@@ -82,6 +90,9 @@ fn main() {
     println!("cargo:rerun-if-changed=../proto/org/org_directory.proto");
     println!("cargo:rerun-if-changed=../proto/today/today.proto");
     println!("cargo:rerun-if-changed=../proto/actions/actions.proto");
+    println!("cargo:rerun-if-changed=../proto/knowledge/knowledge_review.proto");
+    println!("cargo:rerun-if-changed=../proto/planning/soft_costs.proto");
+    println!("cargo:rerun-if-changed=../proto/changelog/change_log_setup.proto");
 
     tauri_build::build();
 }

@@ -122,6 +122,26 @@ pub mod actions {
 /// The capability the kernel advertises once the action executor is built.
 pub const ACTIONS_CAPABILITY: &str = "proposed-actions";
 
+/// ADR-0172 D8 (ENG-2753): the setup procedures' premium planes, read and
+/// answered by the setup checklist (`setup.rs`). Compiled in unconditionally
+/// like every premium plane here; each procedure is gated on its capability.
+pub mod knowledge {
+    tonic::include_proto!("cambrian.premium.knowledge");
+}
+/// Soft-cost confirmation (ENG-2751), mounted by the reactive plugin.
+pub mod planning {
+    tonic::include_proto!("cambrian.premium.planning");
+}
+/// Change-log connection (ENG-2752), mounted by the Ingress Studio plugin.
+pub mod changelog {
+    tonic::include_proto!("cambrian.premium.changelog");
+}
+
+/// The capability the kernel advertises once domain-knowledge review is served.
+pub const KNOWLEDGE_REVIEW_CAPABILITY: &str = "knowledge-review";
+/// The capability the kernel advertises once soft-cost confirmation is served.
+pub const SOFT_COSTS_CAPABILITY: &str = "soft-costs";
+
 /// The capability the kernel advertises when the access-policy plugin is active.
 /// The UI renders the policy console only when the handshake carries it
 /// (ADR-0082 D2: the kernel forwards plugin capabilities without interpreting
