@@ -397,7 +397,10 @@ pub const RETENTION_FEED_CAPABILITY: &str = "retention-feed";
 ///   with a reason), capability `unknown-tool-calls`. The Inbox shows an "Unknown
 ///   tool call outcomes" section (`op_list_unknown_tool_calls`,
 ///   `op_resolve_unknown_tool_call`).
-pub const PINNED_CONTRACT_VERSION: &str = "0121";
+/// - 0122 (ENG-2237, additive): `IntegrationToolPolicyOp.free_query` and
+///   `IntegrationToolOp.free_query`. The Integrations console names the
+///   free-query tools (raw SQL) that agents reach only through an explicit grant.
+pub const PINNED_CONTRACT_VERSION: &str = "0122";
 
 /// The plugin versions this console was BUILT against, by plugin id (ADR-0089).
 ///

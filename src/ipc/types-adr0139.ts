@@ -205,6 +205,8 @@ export interface IntegrationToolPolicy {
   name: string;
   dangerous: boolean;
   effects: string[];
+  /** ENG-2237 (contract 0122): takes a free query language; agents need an explicit grant. */
+  free_query?: boolean;
 }
 
 export interface IntegrationCatalogEntry {
@@ -342,6 +344,8 @@ export interface IntegrationTool {
   effects: string[];
   /** tool | default | fail_closed */
   policy_source: string;
+  /** ENG-2237 (contract 0122): the effective policy flags the tool free_query. */
+  free_query?: boolean;
 }
 
 export interface IntegrationTestResult {

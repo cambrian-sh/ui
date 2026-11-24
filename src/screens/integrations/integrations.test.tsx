@@ -19,7 +19,7 @@ vi.mock('@/ipc', () => ({
 }));
 
 import { ipc } from '@/ipc';
-import { InstalledCard, IntegrationsConsole } from './IntegrationsConsole';
+import { FreeQueryNote, InstalledCard, IntegrationsConsole } from './IntegrationsConsole';
 
 function seed(capabilities: string[], health: Record<string, unknown> = {}) {
   projectionStore.getState().hydrate({
@@ -144,5 +144,31 @@ describe('IntegrationsConsole', () => {
     await waitFor(() =>
       expect(ipc.setIntegrationTrustTier).toHaveBeenCalledWith({ id: 'brave', trust_tier: 'first-party', reason: 'our own server, audited' }),
     );
+  });
+
+  it('names the free-query tools agents need an explicit grant for (ENG-2237)', async () => {
+    seed(['integrations']);
+    vi.mocked(ipc.listIntegrationCatalog).mockResolvedValue({
+      entries: [{
+        ...entry, id: 'postgres', name: 'PostgreSQL',
+        tool_policies: [
+          { name: 'execute_sql', dangerous: true, effects: ['read', 'write'], free_query: true },
+          { name: 'list_schemas', dangerous: false, effects: ['read'] },
+        ],
+      }],
+      categories: ['web-search'],
+    });
+    render(<IntegrationsConsole />);
+    const note = await screen.findByTestId('free-query-note');
+    expect(note).toHaveTextContent('execute_sql');
+    expect(note).not.toHaveTextContent('list_schemas');
+    expect(note).toHaveTextContent(/explicit grant by exact name/);
+  });
+
+  it('shows no free-query note when no tool is flagged', () => {
+    const { container } = render(<FreeQueryNote policies={[{ name: 'lookup', dangerous: false, effects: ['read'] }]} />);
+    expect(container).toBeEmptyDOMElement();
+    const none = render(<FreeQueryNote policies={undefined} />);
+    expect(none.container).toBeEmptyDOMElement();
   });
 });

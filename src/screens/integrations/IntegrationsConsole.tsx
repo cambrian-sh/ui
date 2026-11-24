@@ -22,6 +22,7 @@ import type {
   IntegrationContainment,
   IntegrationMutation,
   IntegrationTestResult,
+  IntegrationToolPolicy,
 } from '@/ipc/types';
 import { errorMessage } from '@/lib/errorMessage';
 import {
@@ -136,6 +137,7 @@ function Catalog() {
                   {e.runtimes.length ? ` · needs ${e.runtimes.join(', ')}` : ''}
                 </p>
                 {e.policy_summary && <p className="text-[11.5px] text-[var(--fg-muted)]">Can: {e.policy_summary}</p>}
+                <FreeQueryNote policies={e.tool_policies} />
                 {accountNote(e) && <p className="text-[11.5px] text-[var(--fg-muted)]">{accountNote(e)}</p>}
                 <div className="mt-auto flex items-center gap-2 pt-1">
                   <Button size="sm" disabled={!can || !e.platform_supported} onClick={() => setInstalling(e)}>
@@ -258,6 +260,7 @@ export function InstalledCard({
       )}
       {health?.last_error && status === 'error' && <p className="text-[12px] text-[var(--status-err)]">{health.last_error}</p>}
       {canSummary(i) && <p className="text-[11.5px] text-[var(--fg-muted)]">Can: {canSummary(i)}</p>}
+      <FreeQueryNote policies={i.tool_policies} />
       {i.containment && <ContainmentLine c={i.containment} />}
       {readOnly && <p className="text-[11.5px] text-[var(--fg-muted)]">Contributed by a plugin; read-only here.</p>}
       {accountBacked && <p className="text-[11.5px] text-[var(--fg-muted)]">Credentials come from accounts (see Accounts above).</p>}
@@ -387,6 +390,7 @@ function TestResult({ r }: { r: IntegrationTestResult }) {
               <li key={t.name} className="font-mono text-[11px]">
                 {t.name} — {t.dangerous ? 'needs approval' : 'allowed'} · {t.effects.join('+') || 'no effects'}
                 {t.policy_source === 'fail_closed' && <span className="text-[var(--status-warn)]"> (undeclared: fail-closed)</span>}
+                {t.free_query && <span className="text-[var(--status-warn)]"> · free query: agents need an explicit grant</span>}
               </li>
             ))}
           </ul>
@@ -478,6 +482,7 @@ function InstallDialog({
             Start it now
           </label>
           {entry.policy_summary && <p className="text-[11.5px] text-[var(--fg-muted)]">Agents will be able to: {entry.policy_summary}</p>}
+          <FreeQueryNote policies={entry.tool_policies} />
           <ReasonField gate={reason} id="install-reason" />
           {error && <ErrorState reason={error} />}
           <DialogFooter>
@@ -600,6 +605,21 @@ function SecretsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * ENG-2237: the tools that take a free query language (raw SQL). The kernel
+ * keeps them from agents unless an operator grants each by its exact name, so
+ * the console says which ones need that grant.
+ */
+export function FreeQueryNote({ policies }: { policies: IntegrationToolPolicy[] | undefined }) {
+  const names = (policies ?? []).filter((p) => p.free_query && p.name).map((p) => p.name);
+  if (names.length === 0) return null;
+  return (
+    <p className="text-[11.5px] text-[var(--status-warn)]" data-testid="free-query-note">
+      Free query ({names.join(', ')}): agents can use {names.length === 1 ? 'it' : 'them'} only with an explicit grant by exact name.
+    </p>
   );
 }
 

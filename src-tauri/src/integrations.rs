@@ -40,6 +40,10 @@ pub struct IntegrationToolPolicy {
     pub name: String,
     pub dangerous: bool,
     pub effects: Vec<String>,
+    /// ENG-2237 (contract 0122): the tool takes a free query language (raw SQL);
+    /// agents reach it only through an explicit grant by exact name.
+    #[serde(default)]
+    pub free_query: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -173,6 +177,9 @@ pub struct IntegrationTool {
     pub dangerous: bool,
     pub effects: Vec<String>,
     pub policy_source: String,
+    /// ENG-2237 (contract 0122): the effective policy flags the tool free_query.
+    #[serde(default)]
+    pub free_query: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -208,7 +215,7 @@ pub struct IntegrationCustomSpec {
 }
 
 fn policy(p: pb::IntegrationToolPolicyOp) -> IntegrationToolPolicy {
-    IntegrationToolPolicy { name: p.name, dangerous: p.dangerous, effects: p.effects }
+    IntegrationToolPolicy { name: p.name, dangerous: p.dangerous, effects: p.effects, free_query: p.free_query }
 }
 
 pub(crate) fn health(h: pb::IntegrationHealthOp) -> IntegrationHealth {
@@ -518,6 +525,7 @@ impl Transport {
                     dangerous: t.dangerous,
                     effects: t.effects,
                     policy_source: t.policy_source,
+                    free_query: t.free_query,
                 })
                 .collect(),
             probe_tool: r.probe_tool,
