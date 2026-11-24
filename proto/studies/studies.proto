@@ -1,0 +1,74 @@
+// The studies operator plane (ADR-0167; ENG-2727).
+//
+// The study layer (premium study/) records, arms and guards every study; this
+// service is its transport on the operator plane, mounted via
+// Registry.AddGRPCService behind the same operator auth as everything else
+// (ADR-0073, ADR-0088). Nothing here runs a study on its own: every RPC calls
+// the same layer and designer the in-process callers and the study tools use.
+//
+// A fixture study (owner decision 2026-11-24 on ENG-2727, option A) is a
+// design plus the recorded outcome of every step before its review. The
+// engine replays the recorded steps through a generic recorded-step action and
+// runs the review live: the real reviewer agent with its two read-only tools.
+// A fixture study is marked: it never writes back to domain knowledge, never
+// counts as a finding and never feeds a decision. It serves UI demonstrations,
+// training and tests; the benchmark harness reaches it only through its
+// transport, like any client.
+//
+// StartFixtureStudy is an Operator command with a command_id and a reason,
+// run through the audited operator mutation lane and idempotent on
+// command_id. GetStudyRecord is open to the study's principal (the person who
+// started it): anyone else gets NotFound.
+
+syntax = "proto3";
+
+package cambrian.premium.studies;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/studies;studiespb";
+
+service StudyPlane {
+  // StartFixtureStudy records a fixture study for the caller and arms it: its
+  // run starts at once, replays the recorded steps and reaches the live
+  // review. InvalidArgument names every problem of the fixture (a step before
+  // the review without a recorded outcome, a recorded review, a design the
+  // graph checker refuses); AlreadyExists when the design's study_id is taken
+  // by another command.
+  rpc StartFixtureStudy(StartFixtureStudyRequest) returns (StartFixtureStudyResponse);
+
+  // GetStudyRecord returns a study's records as the independent reviewer
+  // reads them (get_study_record): question, contract, hypotheses, exposures,
+  // held-back parts, dataset, steps with their platform config, settled
+  // blocks, the run ledger and the reviewer's objections; plus its state.
+  rpc GetStudyRecord(GetStudyRecordRequest) returns (GetStudyRecordResponse);
+}
+
+message StartFixtureStudyRequest {
+  // The fixture as JSON: {"design": <study design form>, "recorded":
+  // {"<step id>": {"result": {...}, "run_id": "<id>"}}}. An agent step's
+  // recorded result carries its form under "form". The study records a
+  // recorded run as "fixture:<study id>:<run_id>" (run_id defaults to the
+  // step id).
+  string fixture_json = 1;
+  string command_id = 2;
+  string reason = 3;
+}
+
+message StartFixtureStudyResponse {
+  string study_id = 1;
+  // The study's state when the command returned (the run goes on).
+  string state = 2;
+  // Deduped: a command already applied; the study it started is returned.
+  bool deduped = 3;
+}
+
+message GetStudyRecordRequest {
+  string study_id = 1;
+}
+
+message GetStudyRecordResponse {
+  // The reviewer's view of the study's records, as JSON (the
+  // get_study_record tool's result).
+  string record_json = 1;
+  string state = 2;
+  bool fixture = 3;
+}
