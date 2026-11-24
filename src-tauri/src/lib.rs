@@ -673,6 +673,28 @@ async fn op_list_delivery_intents(
     transport.inner().clone().list_delivery_intents(states, limit).await
 }
 
+/// List tool calls whose outcome is unknown (contract 0121, ENG-2822).
+#[tauri::command(rename_all = "snake_case")]
+async fn op_list_unknown_tool_calls(
+    transport: State<'_, Transport>,
+    limit: i32,
+) -> Result<Vec<crate::state::UnknownToolCall>, String> {
+    transport.inner().clone().list_unknown_tool_calls(limit).await
+}
+
+/// Resolve one unknown-outcome tool call ("took_effect" | "no_effect" | "retry").
+/// Operator-only, with a reason.
+#[tauri::command(rename_all = "snake_case")]
+async fn op_resolve_unknown_tool_call(
+    transport: State<'_, Transport>,
+    key: String,
+    action: String,
+    reason: String,
+) -> Result<CommandAck, String> {
+    let deduped = transport.inner().clone().resolve_unknown_tool_call(key, action, reason).await?;
+    Ok(CommandAck { deduped })
+}
+
 /// Resolve one ambiguous delivery intent ("confirm" | "resend"). Operator-only.
 #[tauri::command(rename_all = "snake_case")]
 async fn op_resolve_delivery_intent(
@@ -3462,6 +3484,8 @@ pub fn run() {
             op_delete_watch_dead_letter,
             op_list_delivery_intents,
             op_resolve_delivery_intent,
+            op_list_unknown_tool_calls,
+            op_resolve_unknown_tool_call,
             op_list_python_packages,
             op_remove_python_package,
             op_retry_python_package_install,

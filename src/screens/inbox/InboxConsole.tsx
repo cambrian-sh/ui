@@ -31,6 +31,7 @@ import { AccountItem } from './AccountItem';
 import { AttentionItem } from './AttentionItem';
 import { UnroutedApprovals } from './UnroutedApprovals';
 import { DeliveryIntentsPanel } from './DeliveryIntentsPanel';
+import { UnknownToolCallsPanel } from './UnknownToolCallsPanel';
 import { PythonPackageCard } from './PythonPackageCard';
 import { EscalationChain } from './EscalationChain';
 import { describeRule, needsHierarchy } from '@/lib/approvalRules';
@@ -198,6 +199,9 @@ export function InboxConsole() {
 
       {/* ENG-1657: replies whose delivery is unknown or failed (contract 0118). */}
       {caps.includes('delivery-intents') && <DeliveryIntentsPanel />}
+
+      {/* ENG-2822: tool calls whose outcome is unknown (contract 0121). */}
+      {caps.includes('unknown-tool-calls') && <UnknownToolCallsPanel />}
 
       {addressed && <StandingApprovals />}
         </div>

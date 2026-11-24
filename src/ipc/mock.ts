@@ -1247,6 +1247,25 @@ class MockIPC {
     return { removed: [], freed_bytes: 0, errors: [], at_unix_ms: Date.now(), kept: 2 };
   }
 
+  private unknownToolCalls: t.UnknownToolCall[] = [
+    {
+      key: '3f9c2a7e', tool: 'mcp:odoo/create_purchase_order', run_id: 'run-41', step_index: 2,
+      principal: 'ayse', session_id: 'sess-41', args_hash: '9b1e40c2', state: 'ambiguous',
+      error: 'outcome unknown: mcp:odoo/create_purchase_order was sent but no answer came back (context deadline exceeded); it may have taken effect. It is not run again: check the target before acting on it',
+      created_at_unix_ms: Date.now() - 25 * 60_000, updated_at_unix_ms: Date.now() - 25 * 60_000,
+    },
+  ];
+
+  async listUnknownToolCalls(_limit = 100): Promise<t.UnknownToolCall[]> {
+    return this.unknownToolCalls;
+  }
+
+  async resolveUnknownToolCall(key: string, _action: t.UnknownToolCallAction, _reason: string): Promise<t.CommandAck> {
+    if (!this.unknownToolCalls.some((c) => c.key === key)) throw new Error(`NotFound: no action record "${key}"`);
+    this.unknownToolCalls = this.unknownToolCalls.filter((c) => c.key !== key);
+    return this.ack();
+  }
+
   async deleteWatchDeadLetter(id: string, _reason: string): Promise<t.CommandAck> {
     this.deadLetters = this.deadLetters.filter((d) => d.id !== id);
     return this.ack();

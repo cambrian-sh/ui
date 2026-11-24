@@ -31,7 +31,7 @@ use crate::state::{DuplicateEffectKey, NodeItem, NodeReads, PipelineDryRun, Pipe
     PlanProposal, PlanProposalResponse, PlanValidationIssue, PreviewCandidate, PreviewRanked,
     PreviewRouteResult, RoleAssignment, StateOfRecord, SubmitPlanResult, ToolSummary,
     WatchAction, WatchBacktestVerdict, WatchConfigFull, WatchConfigSummary, WatchDeadLetter,
-    DeliveryIntent,
+    DeliveryIntent, UnknownToolCall,
     PythonBaseGeneration, PythonGcItem, PythonGcReport, PythonLayerGeneration, PythonPackage,
     PythonPackageAck, PythonPackageEvent, PythonPackageListing,
     WatchMetrics,
@@ -1762,6 +1762,50 @@ impl Transport {
                 updated_at_unix_ms: i.updated_at_unix_ms,
             })
             .collect())
+    }
+
+    /// Tool calls whose outcome is unknown (contract 0121, ENG-2822).
+    pub async fn list_unknown_tool_calls(&self, limit: i32) -> Result<Vec<UnknownToolCall>, String> {
+        let mut client = self.client().await?;
+        let resp = client
+            .list_unknown_tool_calls(Request::new(pb::ListUnknownToolCallsOpRequest { limit }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(resp
+            .calls
+            .into_iter()
+            .map(|c| UnknownToolCall {
+                key: c.key,
+                tool: c.tool,
+                run_id: c.run_id,
+                step_index: c.step_index,
+                principal: c.principal,
+                session_id: c.session_id,
+                args_hash: c.args_hash,
+                state: c.state,
+                error: c.error,
+                created_at_unix_ms: c.created_at_unix_ms,
+                updated_at_unix_ms: c.updated_at_unix_ms,
+            })
+            .collect())
+    }
+
+    /// Resolve one unknown-outcome tool call: "took_effect", "no_effect" or "retry"
+    /// (contract 0121). Operator-only, with a reason; audited.
+    pub async fn resolve_unknown_tool_call(&self, key: String, action: String, reason: String) -> Result<bool, String> {
+        let mut client = self.client().await?;
+        let ack = client
+            .resolve_unknown_tool_call(Request::new(pb::ResolveUnknownToolCallOpRequest {
+                command_id: new_command_id(),
+                reason,
+                key,
+                action,
+            }))
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(ack.deduped)
     }
 
     /// Resolve one ambiguous delivery intent: "confirm" or "resend" (contract 0118).

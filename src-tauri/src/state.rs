@@ -561,6 +561,25 @@ pub struct WatchMetrics {
 
 /// One outbound delivery intent (contract 0118, ENG-1657; ADR-0090 D8.1). Identifiers,
 /// state, attempts and the last error — never the message text, only its length.
+/// One tool call whose outcome is unknown (contract 0121, ENG-2822): sent with no
+/// answer, or left dispatched by a stopped kernel. Identifiers, state and error —
+/// never the arguments, only their hash.
+#[derive(Clone, Serialize, Default)]
+pub struct UnknownToolCall {
+    pub key: String,
+    pub tool: String,
+    pub run_id: String,
+    pub step_index: i32,
+    pub principal: String,
+    pub session_id: String,
+    pub args_hash: String,
+    /// dispatched | ambiguous | reconciling
+    pub state: String,
+    pub error: String,
+    pub created_at_unix_ms: i64,
+    pub updated_at_unix_ms: i64,
+}
+
 #[derive(Clone, Serialize, Default)]
 pub struct DeliveryIntent {
     pub key: String,

@@ -125,6 +125,12 @@ const KNOWN: Record<string, Omit<CapabilitySurface, 'capability'>> = {
     consequence: 'per-agent Python packages with their audit trail, removal, retry and env cleanup',
     gatesSurface: true,
   },
+  // contract 0121 (ENG-2822): tool calls whose outcome is unknown, and resolving one.
+  'unknown-tool-calls': {
+    surface: 'Inbox › Unknown tool call outcomes',
+    consequence: 'tool calls sent with no answer, with took effect / not done / retry',
+    gatesSurface: true,
+  },
   'memory-ingest-binary': {
     surface: 'Memory › Ingest',
     consequence:

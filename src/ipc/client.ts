@@ -320,6 +320,14 @@ export const ipc = {
   listDeliveryIntents: (states: string[] = [], limit = 100): Promise<t.DeliveryIntent[]> =>
     invoke<t.DeliveryIntent[]>('op_list_delivery_intents', { states, limit }),
 
+  /** Tool calls whose outcome is unknown (contract 0121, capability `unknown-tool-calls`). */
+  listUnknownToolCalls: (limit = 100): Promise<t.UnknownToolCall[]> =>
+    invoke<t.UnknownToolCall[]>('op_list_unknown_tool_calls', { limit }),
+
+  /** Resolve one unknown-outcome tool call: it took effect, it did not (closed), or retry it once. */
+  resolveUnknownToolCall: (key: string, action: t.UnknownToolCallAction, reason: string): Promise<t.CommandAck> =>
+    invoke<t.CommandAck>('op_resolve_unknown_tool_call', { key, action, reason }),
+
   /** Resolve one ambiguous delivery intent: 'confirm' it arrived, or 'resend' it once. */
   resolveDeliveryIntent: (key: string, action: 'confirm' | 'resend', reason: string): Promise<t.CommandAck> =>
     invoke<t.CommandAck>('op_resolve_delivery_intent', { key, action, reason }),

@@ -934,6 +934,29 @@ export interface WatchMetrics {
 }
 
 /**
+ * One tool call whose outcome is unknown (contract 0121, ENG-2822): sent with no
+ * answer, or left dispatched by a stopped kernel. Identifiers, state and error —
+ * never the arguments, only their hash.
+ */
+export interface UnknownToolCall {
+  key: string;
+  tool: string;
+  run_id: string;
+  step_index: number;
+  principal: string;
+  session_id: string;
+  args_hash: string;
+  /** dispatched | ambiguous | reconciling */
+  state: string;
+  error: string;
+  created_at_unix_ms: number;
+  updated_at_unix_ms: number;
+}
+
+/** How a person resolves an unknown-outcome tool call (contract 0121). */
+export type UnknownToolCallAction = 'took_effect' | 'no_effect' | 'retry';
+
+/**
  * One outbound delivery intent (contract 0118, ENG-1657; ADR-0090 D8.1). Identifiers,
  * state, attempts and the last error — never the message text, only its length.
  */

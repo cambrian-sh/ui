@@ -26,6 +26,8 @@ const KERNEL_ADVERTISES = [
   // contract 0113 (ENG-2139)
   'derivation-journal',
   'delivery-intents',
+  // contract 0121 (ENG-2822)
+  'unknown-tool-calls',
   'python-packages',
   'tool-exec',
   'tool-approvals',

@@ -391,7 +391,13 @@ pub const RETENTION_FEED_CAPABILITY: &str = "retention-feed";
 ///   standing authorization; an agent is refused. `StandingApprovalOp.mandate` (16),
 ///   capability `standing-mandates`. The console renders no grant form yet; the bump
 ///   keeps it off the skew banner.
-pub const PINNED_CONTRACT_VERSION: &str = "0120";
+/// - **0121** 2026-11-24, additive (ENG-2822): `ListUnknownToolCalls`
+///   (`UnknownToolCallOp`: identifiers, state and error — never the arguments, only
+///   their hash) and `ResolveUnknownToolCall` ("took_effect" | "no_effect" | "retry",
+///   with a reason), capability `unknown-tool-calls`. The Inbox shows an "Unknown
+///   tool call outcomes" section (`op_list_unknown_tool_calls`,
+///   `op_resolve_unknown_tool_call`).
+pub const PINNED_CONTRACT_VERSION: &str = "0121";
 
 /// The plugin versions this console was BUILT against, by plugin id (ADR-0089).
 ///
