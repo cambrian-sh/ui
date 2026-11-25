@@ -254,6 +254,15 @@ message RuleMatch {
   map<string, string> attributes = 5;  // custom attribute / login claim equality
   repeated string connections = 6;  // limit to a source connection id
   bool match_all = 7;
+  // Identity-provider roles (ADR-0142 D16): Keycloak realm roles, and client
+  // roles as (client id, role) pairs; from the token at sign-in and the reconcile.
+  repeated string realm_roles = 8;
+  repeated ClientRole client_roles = 9;
+}
+
+message ClientRole {
+  string client = 1;  // the IdP client id (Keycloak clientId)
+  string role = 2;
 }
 
 message RuleAssign {

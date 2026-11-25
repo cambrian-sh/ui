@@ -89,7 +89,16 @@ export interface RuleMatch {
   units: string[];
   attributes: Record<string, string>;
   connections: string[];
+  /** Identity-provider realm roles (Keycloak; ADR-0142 D16). */
+  realm_roles: string[];
+  /** Identity-provider client roles as (client id, role) pairs. */
+  client_roles: ClientRole[];
   match_all: boolean;
+}
+
+export interface ClientRole {
+  client: string;
+  role: string;
 }
 
 export interface RuleAssign {

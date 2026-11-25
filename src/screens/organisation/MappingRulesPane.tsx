@@ -5,7 +5,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useKernelQuery } from '@/lib/useKernelQuery';
 import { useMutation } from '@/lib/useMutation';
 import { useCommandGate } from '@/lib/useCommandGate';
-import { emptyRule, formatLimit, previewLines, ruleDigest, ruleFlowReducer, saveBlockedReason, type RuleFlow } from '@/lib/hierarchy';
+import { emptyRule, formatClientRoles, formatLimit, parseClientRoles, previewLines, ruleDigest, ruleFlowReducer, saveBlockedReason, type RuleFlow } from '@/lib/hierarchy';
 import { errorMessage } from '@/lib/errorMessage';
 import type { ApprovalLimit, MappingReport, MappingRule } from '@/ipc/types-hierarchy';
 import { Notice, Section, TextField, formatTime, fromList, toList } from './shared';
@@ -66,6 +66,8 @@ export function summariseRule(r: MappingRule): string {
     m?.departments.length && `department ${m.departments.join('/')}`,
     m?.titles.length && `title ${m.titles.join('/')}`,
     m?.units.length && `unit ${m.units.join('/')}`,
+    m?.realm_roles?.length && `realm role ${m.realm_roles.join('/')}`,
+    m?.client_roles?.length && `client role ${formatClientRoles(m.client_roles).join('/')}`,
     ...Object.entries(m?.attributes ?? {}).map(([k, v]) => `${k}=${v}`),
   ].filter(Boolean);
   const a = r.assign;
@@ -221,6 +223,8 @@ function RuleEditor({ initial, onClose }: { initial: MappingRule; onClose: () =>
         <TextField id="m-depts" label="Departments" value={fromList(m.departments)} onChange={(v) => setMatch({ departments: toList(v) })} disabled={disabled} />
         <TextField id="m-titles" label="Titles" value={fromList(m.titles)} onChange={(v) => setMatch({ titles: toList(v) })} disabled={disabled} />
         <TextField id="m-units" label="Units (ids; includes sub-units)" value={fromList(m.units)} onChange={(v) => setMatch({ units: toList(v) })} disabled={disabled} />
+        <TextField id="m-realm-roles" label="Identity-provider realm roles" value={fromList(m.realm_roles ?? [])} onChange={(v) => setMatch({ realm_roles: toList(v) })} disabled={disabled} hint="Keycloak realm roles; comma-separated; any one matches." />
+        <TextField id="m-client-roles" label="Identity-provider client roles" value={fromList(formatClientRoles(m.client_roles))} onChange={(v) => setMatch({ client_roles: parseClientRoles(toList(v)) })} disabled={disabled} hint="client:role, comma-separated; any one matches." />
         <label className="flex items-center gap-2 text-[12px]">
           <input type="checkbox" checked={m.match_all} disabled={disabled} onChange={(e) => setMatch({ match_all: e.target.checked })} />
           Match everyone when no condition is set

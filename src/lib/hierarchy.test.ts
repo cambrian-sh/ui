@@ -4,6 +4,8 @@ import {
   canMoveUnit,
   editBlockedReason,
   emptyRule,
+  formatClientRoles,
+  parseClientRoles,
   explainApprovers,
   initialScimSecret,
   initialTreeView,
@@ -220,5 +222,24 @@ describe('SCIM bearer: shown once', () => {
     expect(rotated.token).not.toBe(created.token);
     await m.revokeScimConnection(row.id, 'gone');
     await expect(m.rotateScimToken(row.id, 'again')).rejects.toBeTruthy();
+  });
+});
+
+// ADR-0142 D16: identity-provider client roles are (client, role) pairs; the
+// editor text splits at the LAST colon so URL client ids survive.
+describe('client roles', () => {
+  it('round-trips pairs, URL client ids included, and drops half entries', () => {
+    const pairs = [
+      { client: 'erp', role: 'approver' },
+      { client: 'https://erp.example/app', role: 'buyer' },
+    ];
+    expect(parseClientRoles(formatClientRoles(pairs))).toEqual(pairs);
+    expect(parseClientRoles(['nocolon', ':role', 'client:', ' erp : clerk '])).toEqual([{ client: 'erp', role: 'clerk' }]);
+  });
+  it('a role condition changes the rule digest', () => {
+    const a = emptyRule();
+    const b = { ...a, match: { ...a.match!, realm_roles: ['buyer'] } };
+    const c = { ...a, match: { ...a.match!, client_roles: [{ client: 'erp', role: 'approver' }] } };
+    expect(new Set([ruleDigest(a), ruleDigest(b), ruleDigest(c)]).size).toBe(3);
   });
 });

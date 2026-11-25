@@ -66,8 +66,11 @@ export function createHierarchyMock() {
     const m = r.match;
     if (!r.enabled || !m || p.status !== 'active') return false;
     const ci = (xs: string[], v: string[]) => xs.length === 0 || xs.some((x) => v.map((y) => y.toLowerCase()).includes(x.toLowerCase()));
-    const any = m.groups.length + m.departments.length + m.titles.length + m.units.length + Object.keys(m.attributes).length + m.connections.length;
+    const idpRoles = (m.realm_roles ?? []).length + (m.client_roles ?? []).length;
+    const any = m.groups.length + m.departments.length + m.titles.length + m.units.length + Object.keys(m.attributes).length + m.connections.length + idpRoles;
     if (!any) return m.match_all;
+    // Mock people carry no identity-provider roles, so a role condition never holds.
+    if (idpRoles) return false;
     const inUnits = m.units.length === 0 || m.units.some((u) => {
       let cur = units.find((x) => x.id === p.unit_id);
       while (cur) {

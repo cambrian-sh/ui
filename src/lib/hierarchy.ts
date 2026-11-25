@@ -7,6 +7,7 @@
 import type {
   ApprovalLimit,
   ApprovalSettings,
+  ClientRole,
   MappingReport,
   MappingRule,
   OrgChain,
@@ -185,7 +186,7 @@ export const emptyRule = (): MappingRule => ({
   priority: 0,
   enabled: true,
   privileged: false,
-  match: { groups: [], departments: [], titles: [], units: [], attributes: {}, connections: [], match_all: false },
+  match: { groups: [], departments: [], titles: [], units: [], attributes: {}, connections: [], realm_roles: [], client_roles: [], match_all: false },
   assign: { roles: [], groups: [], policy_links: [], approval_limits: [] },
   version: 0,
   updated_by: '',
@@ -197,6 +198,25 @@ const PRIVILEGED_ROLES = ['operator', 'admin'];
 /** The kernel refuses a rule that assigns operator/admin unless it says privileged. */
 export function privilegedMismatch(r: MappingRule): boolean {
   return !r.privileged && (r.assign?.roles ?? []).some((x) => PRIVILEGED_ROLES.includes(x.trim().toLowerCase()));
+}
+
+/**
+ * Client roles as editor text, "client:role" each. Parsing splits at the LAST
+ * colon, so a client id that is a URL ("https://erp/app:approver") still works.
+ */
+export function formatClientRoles(xs: readonly ClientRole[] | undefined): string[] {
+  return (xs ?? []).map((c) => `${c.client}:${c.role}`);
+}
+
+export function parseClientRoles(xs: readonly string[]): ClientRole[] {
+  const out: ClientRole[] = [];
+  for (const x of xs) {
+    const i = x.lastIndexOf(':');
+    const client = i > 0 ? x.slice(0, i).trim() : '';
+    const role = i > 0 ? x.slice(i + 1).trim() : '';
+    if (client && role) out.push({ client, role });
+  }
+  return out;
 }
 
 const sorted = (xs: readonly string[] | undefined) => [...(xs ?? [])].map((x) => x.trim()).filter(Boolean).sort();
@@ -211,7 +231,7 @@ export function ruleDigest(r: MappingRule): string {
     r.enabled,
     r.privileged,
     m
-      ? [sorted(m.groups), sorted(m.departments), sorted(m.titles), sorted(m.units), Object.entries(m.attributes ?? {}).sort(), sorted(m.connections), m.match_all]
+      ? [sorted(m.groups), sorted(m.departments), sorted(m.titles), sorted(m.units), Object.entries(m.attributes ?? {}).sort(), sorted(m.connections), sorted(m.realm_roles), sorted(formatClientRoles(m.client_roles)), m.match_all]
       : null,
     a
       ? [
