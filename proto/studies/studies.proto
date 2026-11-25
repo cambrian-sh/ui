@@ -67,6 +67,18 @@ service StudyPlane {
   // changes_requested), with a reason. The author cannot. Idempotent on
   // command_id.
   rpc RequestReportChanges(RequestReportChangesRequest) returns (RequestReportChangesResponse);
+
+  // ExportReportVersion asks for an export of a version the caller may read
+  // in full, for the caller (ADR-0178 D8; ENG-2816): html or a JSON bundle
+  // with every cited record's hash. What it carries out passes the outbound
+  // identifier guard; when identifiers are found a person approves the
+  // export on the hub first (they are listed here and on the approval).
+  // Asking again for the same version and format is a replay.
+  rpc ExportReportVersion(ExportReportVersionRequest) returns (ExportReportVersionResponse);
+
+  // GetReportExport downloads an export once it is ready, to the person who
+  // asked for it (anyone else gets NotFound).
+  rpc GetReportExport(GetReportExportRequest) returns (GetReportExportResponse);
 }
 
 message ReportVersionSummary {
@@ -156,4 +168,34 @@ message GetStudyRecordResponse {
   string record_json = 1;
   string state = 2;
   bool fixture = 3;
+}
+
+message ExportReportVersionRequest {
+  string version_id = 1;
+  // format: html, bundle, or for an approved or published article pdf,
+  // docx or latex (ENG-2816).
+  string format = 2;
+}
+
+message ExportedIdentifier {
+  string kind = 1;
+  string value = 2;
+}
+
+message ExportReportVersionResponse {
+  string export_id = 1;
+  // state: ready or awaiting_approval.
+  string state = 2;
+  repeated ExportedIdentifier identifiers = 3;
+  string approval_id = 4;
+}
+
+message GetReportExportRequest {
+  string version_id = 1;
+  string export_id = 2;
+}
+
+message GetReportExportResponse {
+  string content_type = 1;
+  bytes content = 2;
 }
