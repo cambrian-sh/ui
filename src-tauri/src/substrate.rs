@@ -1191,6 +1191,9 @@ impl Transport {
                 namespace: String::new(),
                 change_json,
                 dry_run,
+                // The console answers once the change is in force; the object
+                // tables rebuild in the background (ENG-1114).
+                wait_for_rebuild: false,
             }))
             .await
             .map_err(map_status)?

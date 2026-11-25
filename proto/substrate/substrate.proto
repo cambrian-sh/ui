@@ -793,6 +793,11 @@ message ApplyOntologyChangeRequest {
   string change_json = 4;
   // dry_run classifies without applying, auditing or deduplicating.
   bool dry_run = 5;
+  // wait_for_rebuild answers only when the object tables the change made
+  // stale are rebuilt (ENG-1114). Without it the call answers once the
+  // declarations are in force; the tables then rebuild in the background and
+  // reads that depend on rows not yet rebuilt answer UNAVAILABLE.
+  bool wait_for_rebuild = 6;
 }
 
 message OntologyChange {
