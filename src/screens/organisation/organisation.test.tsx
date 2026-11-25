@@ -109,26 +109,26 @@ describe('mapping rule: preview before save', () => {
 });
 
 describe('org tree', () => {
-  it('renders units, heads and members; a directory-owned person is read-only', async () => {
+  it('renders units, heads and members, read-only: people, units and managers come from the identity provider', async () => {
     render(<OrgTreePane />);
     expect(await screen.findByRole('tree', { name: 'Organisation units' })).toBeInTheDocument();
     expect(screen.getByText('Municipality')).toBeInTheDocument();
+    expect(screen.getByText(/come from your identity provider/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New unit' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Expand Finance' }));
     fireEvent.click(screen.getByRole('button', { name: /^Carol Demir/ }));
-    expect(await screen.findByText(/Comes from the directory \(SCIM\)/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Manager')).toBeDisabled();
+    expect(await screen.findByText('user:carol')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Manager')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save person' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Suspend' })).not.toBeInTheDocument();
   });
 
-  it('an editor-owned person can be given a manager, with a reason', async () => {
+  it('a unit shows its parent, head and members without edit controls', async () => {
     render(<OrgTreePane />);
-    await screen.findByText('Not in a unit');
-    fireEvent.click(screen.getByRole('button', { name: /^Eve Arslan/ }));
-    fireEvent.change(await screen.findByLabelText('Manager'), { target: { value: 'rana' } });
-    const save = screen.getByRole('button', { name: 'Save person' });
-    expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: REASON } });
-    fireEvent.click(save);
-    await waitFor(() => expect(screen.getByLabelText('Reason')).toHaveValue(''));
+    await screen.findByText('Municipality');
+    fireEvent.click(screen.getByRole('button', { name: /^Finance/ }));
+    expect(await screen.findByText('Unit · Finance')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save unit|Delete unit|Create unit/ })).not.toBeInTheDocument();
   });
 });
 

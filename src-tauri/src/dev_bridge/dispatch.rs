@@ -42,6 +42,8 @@ pub const COMMANDS: &[&str] = &[
     "op_retry_watch_dead_letter",
     "op_delete_watch_dead_letter",
     "op_list_delivery_intents",
+    "op_list_unknown_tool_calls",
+    "op_resolve_unknown_tool_call",
     "op_resolve_delivery_intent",
     "op_list_python_packages",
     "op_remove_python_package",
@@ -82,8 +84,26 @@ pub const COMMANDS: &[&str] = &[
     "op_match_upload",
     "op_tag_memory",
     "op_list_today_items",
+    "op_get_incident",
+    "op_ungroup_incident_item",
     "op_close_today_item",
     "op_list_monitor_precision",
+    "op_setup_list_knowledge_sets",
+    "op_setup_get_knowledge_review",
+    "op_setup_submit_knowledge_review",
+    "op_setup_list_soft_costs",
+    "op_setup_confirm_soft_cost",
+    "op_setup_list_response_times",
+    "op_setup_draft_response_time",
+    "op_setup_confirm_response_time",
+    "op_setup_reject_response_time",
+    "op_setup_list_role_grants",
+    "op_setup_review_role_grant",
+    "op_setup_list_change_logs",
+    "op_setup_connect_change_log",
+    "op_list_decision_records",
+    "op_get_action",
+    "op_list_actions_to_approve",
     "op_get_telemetry_config",
     "op_set_telemetry_config",
     "op_set_telemetry_secret_key",
@@ -228,10 +248,6 @@ pub const COMMANDS: &[&str] = &[
     "op_org_get_approval_settings",
     "op_org_list_scim_connections",
     "op_org_get_reconcile_status",
-    "op_org_save_unit",
-    "op_org_delete_unit",
-    "op_org_save_person",
-    "op_org_set_person_active",
     "op_org_save_mapping_rule",
     "op_org_delete_mapping_rule",
     "op_org_apply_mapping_rules",
@@ -577,6 +593,24 @@ pub async fn dispatch(
             let a: A = parse(args)?;
             reply(super::super::op_list_delivery_intents(app.state::<Transport>(), a.states, a.limit).await)
         }
+        "op_list_unknown_tool_calls" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                limit: i32,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_unknown_tool_calls(app.state::<Transport>(), a.limit).await)
+        }
+        "op_resolve_unknown_tool_call" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                key: String,
+                action: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_resolve_unknown_tool_call(app.state::<Transport>(), a.key, a.action, a.reason).await)
+        }
         "op_resolve_delivery_intent" => {
             #[derive(serde::Deserialize)]
             struct A {
@@ -914,6 +948,24 @@ pub async fn dispatch(
             let a: A = parse(args)?;
             reply(super::super::op_list_today_items(app.state::<Transport>(), a.include_closed).await)
         }
+        "op_get_incident" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                incident_id: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_get_incident(app.state::<Transport>(), a.incident_id).await)
+        }
+        "op_ungroup_incident_item" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                incident_id: String,
+                item_id: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_ungroup_incident_item(app.state::<Transport>(), a.incident_id, a.item_id, a.reason).await)
+        }
         "op_close_today_item" => {
             #[derive(serde::Deserialize)]
             struct A {
@@ -926,6 +978,137 @@ pub async fn dispatch(
         }
         "op_list_monitor_precision" => {
             reply(super::super::op_list_monitor_precision(app.state::<Transport>()).await)
+        }
+        "op_setup_list_knowledge_sets" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                namespace: Option<String>,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_list_knowledge_sets(app.state::<Transport>(), a.namespace).await)
+        }
+        "op_setup_get_knowledge_review" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                namespace: Option<String>,
+                set_id: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_get_knowledge_review(app.state::<Transport>(), a.namespace, a.set_id).await)
+        }
+        "op_setup_submit_knowledge_review" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                namespace: Option<String>,
+                set_id: String,
+                candidate_ids: Vec<String>,
+                decisions: Vec<crate::setup::KnowledgeDecision>,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_submit_knowledge_review(app.state::<Transport>(), a.namespace, a.set_id, a.candidate_ids, a.decisions, a.reason).await)
+        }
+        "op_setup_list_soft_costs" => {
+            reply(super::super::op_setup_list_soft_costs(app.state::<Transport>()).await)
+        }
+        "op_setup_confirm_soft_cost" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                rule_id: String,
+                version: i32,
+                fix: Option<crate::setup::CostFix>,
+                expiry_hours: f64,
+                backtest: crate::setup::CostBacktest,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_confirm_soft_cost(app.state::<Transport>(), a.rule_id, a.version, a.fix, a.expiry_hours, a.backtest, a.reason).await)
+        }
+        "op_setup_list_response_times" => {
+            reply(super::super::op_setup_list_response_times(app.state::<Transport>()).await)
+        }
+        "op_setup_draft_response_time" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                subject_kind: String,
+                subject: String,
+                value: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_draft_response_time(app.state::<Transport>(), a.subject_kind, a.subject, a.value, a.reason).await)
+        }
+        "op_setup_confirm_response_time" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                subject_kind: String,
+                subject: String,
+                seconds: i64,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_confirm_response_time(app.state::<Transport>(), a.subject_kind, a.subject, a.seconds, a.reason).await)
+        }
+        "op_setup_reject_response_time" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                subject_kind: String,
+                subject: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_reject_response_time(app.state::<Transport>(), a.subject_kind, a.subject, a.reason).await)
+        }
+        "op_setup_list_role_grants" => {
+            reply(super::super::op_setup_list_role_grants(app.state::<Transport>()).await)
+        }
+        "op_setup_review_role_grant" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                principal_id: String,
+                role: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_review_role_grant(app.state::<Transport>(), a.principal_id, a.role, a.reason).await)
+        }
+        "op_setup_list_change_logs" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                ingress_id: Option<String>,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_list_change_logs(app.state::<Transport>(), a.ingress_id).await)
+        }
+        "op_setup_connect_change_log" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                ingress_id: String,
+                base_revision: i32,
+                change_log_json: String,
+                reason: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_setup_connect_change_log(app.state::<Transport>(), a.ingress_id, a.base_revision, a.change_log_json, a.reason).await)
+        }
+        "op_list_decision_records" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                action_key: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_list_decision_records(app.state::<Transport>(), a.action_key).await)
+        }
+        "op_get_action" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                action_key: String,
+            }
+            let a: A = parse(args)?;
+            reply(super::super::op_get_action(app.state::<Transport>(), a.action_key).await)
+        }
+        "op_list_actions_to_approve" => {
+            reply(super::super::op_list_actions_to_approve(app.state::<Transport>()).await)
         }
         "op_get_telemetry_config" => {
             reply(super::super::op_get_telemetry_config(app.state::<Transport>()).await)
@@ -2126,43 +2309,6 @@ pub async fn dispatch(
         }
         "op_org_get_reconcile_status" => {
             reply(super::super::op_org_get_reconcile_status(app.state::<Transport>()).await)
-        }
-        "op_org_save_unit" => {
-            #[derive(serde::Deserialize)]
-            struct A {
-                unit: pb::org::OrgUnit,
-                reason: String,
-            }
-            let a: A = parse(args)?;
-            reply(super::super::op_org_save_unit(app.state::<Transport>(), a.unit, a.reason).await)
-        }
-        "op_org_delete_unit" => {
-            #[derive(serde::Deserialize)]
-            struct A {
-                id: String,
-                reason: String,
-            }
-            let a: A = parse(args)?;
-            reply(super::super::op_org_delete_unit(app.state::<Transport>(), a.id, a.reason).await)
-        }
-        "op_org_save_person" => {
-            #[derive(serde::Deserialize)]
-            struct A {
-                person: pb::org::OrgPerson,
-                reason: String,
-            }
-            let a: A = parse(args)?;
-            reply(super::super::op_org_save_person(app.state::<Transport>(), a.person, a.reason).await)
-        }
-        "op_org_set_person_active" => {
-            #[derive(serde::Deserialize)]
-            struct A {
-                principal_id: String,
-                active: bool,
-                reason: String,
-            }
-            let a: A = parse(args)?;
-            reply(super::super::op_org_set_person_active(app.state::<Transport>(), a.principal_id, a.active, a.reason).await)
         }
         "op_org_save_mapping_rule" => {
             #[derive(serde::Deserialize)]

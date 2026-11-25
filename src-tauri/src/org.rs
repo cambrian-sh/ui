@@ -108,51 +108,6 @@ impl Transport {
 
     // ---- mutations (Operator; command_id + reason, audited) --------------------
 
-    pub async fn save_org_unit(&self, unit: o::OrgUnit, reason: String) -> Result<o::OrgUnit, String> {
-        need_reason(&reason)?;
-        let mut c = self.org_client().await?;
-        let r = c
-            .save_org_unit(Request::new(o::SaveOrgUnitRequest { command_id: new_command_id(), reason, unit: Some(unit) }))
-            .await
-            .map_err(map_status)?
-            .into_inner();
-        r.unit.ok_or_else(|| "the kernel returned no unit".into())
-    }
-
-    pub async fn delete_org_unit(&self, id: String, reason: String) -> Result<o::OrgAck, String> {
-        need_reason(&reason)?;
-        let mut c = self.org_client().await?;
-        Ok(c.delete_org_unit(Request::new(o::DeleteOrgUnitRequest { command_id: new_command_id(), reason, id }))
-            .await
-            .map_err(map_status)?
-            .into_inner())
-    }
-
-    pub async fn save_org_person(&self, person: o::OrgPerson, reason: String) -> Result<o::OrgPerson, String> {
-        need_reason(&reason)?;
-        let mut c = self.org_client().await?;
-        let r = c
-            .save_org_person(Request::new(o::SaveOrgPersonRequest { command_id: new_command_id(), reason, person: Some(person) }))
-            .await
-            .map_err(map_status)?
-            .into_inner();
-        r.person.ok_or_else(|| "the kernel returned no person".into())
-    }
-
-    pub async fn set_org_person_active(&self, principal_id: String, active: bool, reason: String) -> Result<o::OrgPerson, String> {
-        need_reason(&reason)?;
-        let mut c = self.org_client().await?;
-        Ok(c.set_org_person_active(Request::new(o::SetOrgPersonActiveRequest {
-            command_id: new_command_id(),
-            reason,
-            principal_id,
-            active,
-        }))
-        .await
-        .map_err(map_status)?
-        .into_inner())
-    }
-
     /// Validates, stores and APPLIES the rule set (the kernel's contract). The
     /// webview offers this only after a preview of exactly this rule.
     pub async fn save_mapping_rule(&self, rule: o::MappingRule, reason: String) -> Result<o::SaveMappingRuleResponse, String> {

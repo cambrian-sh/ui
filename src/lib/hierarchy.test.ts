@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildTree,
-  canMoveUnit,
-  editBlockedReason,
   emptyRule,
   formatClientRoles,
   parseClientRoles,
   explainApprovers,
   initialScimSecret,
   initialTreeView,
-  managerCandidates,
   previewLines,
   privilegedMismatch,
   ruleDigest,
@@ -61,15 +58,7 @@ describe('hierarchy tree state', () => {
     expect(t.roots.length).toBeGreaterThan(0);
   });
 
-  it('refuses a move under itself, under its own sub-unit, or of a directory-owned unit', () => {
-    expect(canMoveUnit(units, 'pay', 'pay')).toMatch(/own parent/);
-    expect(canMoveUnit(units, 'root', 'pay')).toMatch(/sub-unit/);
-    expect(canMoveUnit(units, 'pay', 'nope')).toMatch(/does not exist/);
-    expect(canMoveUnit(units, 'fin', '')).toMatch(/directory \(SCIM\)/);
-    expect(canMoveUnit(units, 'pay', 'root')).toBe('');
-  });
-
-  it('runs expand / select / move through the reducer, keeping an invalid move open with its reason', () => {
+  it('runs expand / collapse / select through the reducer', () => {
     let s = treeReducer(initialTreeView, { type: 'toggle', unitId: 'root' });
     expect(s.expanded.has('root')).toBe(true);
     s = treeReducer(s, { type: 'toggle', unitId: 'root' });
@@ -80,21 +69,6 @@ describe('hierarchy tree state', () => {
     expect(s.expanded.size).toBe(0);
     s = treeReducer(s, { type: 'select', selection: { kind: 'person', id: 'c' } });
     expect(s.selected).toEqual({ kind: 'person', id: 'c' });
-    s = treeReducer(s, { type: 'startMove', unitId: 'root' });
-    s = treeReducer(s, { type: 'chooseTarget', parentId: 'pay', units });
-    expect(s.moving).toBe('root');
-    expect(s.error).toMatch(/sub-unit/);
-    s = treeReducer(s, { type: 'chooseTarget', parentId: '', units });
-    expect(s.error).toBeNull();
-    s = treeReducer(s, { type: 'moved' });
-    expect(s.moving).toBeNull();
-  });
-
-  it('shows directory-owned rows read-only and never offers a report as manager', () => {
-    expect(editBlockedReason(people[1])).toMatch(/directory/);
-    expect(editBlockedReason(people[0])).toBeUndefined();
-    expect(managerCandidates(people, 'a').map((p) => p.principal_id)).toEqual(['d']);
-    expect(managerCandidates(people, 'c').map((p) => p.principal_id)).toEqual(['a', 'b', 'd']);
   });
 });
 

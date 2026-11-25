@@ -72,81 +72,23 @@ export function buildTree(units: readonly OrgUnit[], people: readonly OrgPerson[
   return { roots, unassigned };
 }
 
-/** Every unit id under `unitId` (excluding itself). */
-export function descendants(units: readonly OrgUnit[], unitId: string): Set<string> {
-  const out = new Set<string>();
-  const stack = [unitId];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const u of units) {
-      if (u.parent_id === cur && !out.has(u.id) && u.id !== unitId) {
-        out.add(u.id);
-        stack.push(u.id);
-      }
-    }
-  }
-  return out;
-}
-
-/** Why `unitId` may not move under `parentId`, or '' when it may. */
-export function canMoveUnit(units: readonly OrgUnit[], unitId: string, parentId: string): string {
-  if (unitId === parentId) return 'a unit cannot be its own parent';
-  if (parentId && !units.some((u) => u.id === parentId)) return 'the target unit does not exist';
-  if (parentId && descendants(units, unitId).has(parentId)) return 'a unit cannot move under its own sub-unit';
-  const u = units.find((x) => x.id === unitId);
-  if (u && !u.editable) return editBlockedReason(u)!;
-  return '';
-}
-
-/**
- * ADR-0142 D6: the kernel marks a directory-owned row `editable: false`; the
- * editor shows it read-only so two masters never fight.
- */
-export function editBlockedReason(row: { editable: boolean; source: string }): string | undefined {
-  if (row.editable) return undefined;
-  const from = row.source === 'scim' ? 'the directory (SCIM)' : row.source === 'oidc' ? 'sign-in claims' : `the ${row.source || 'directory'}`;
-  return `Comes from ${from}. Change it there; the next sync updates it here.`;
-}
-
-/** Managers a person may be given: active people outside their own reporting line. */
-export function managerCandidates(people: readonly OrgPerson[], personId: string): OrgPerson[] {
-  const reports = new Set<string>([personId]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const p of people) {
-      if (p.manager_id && reports.has(p.manager_id) && !reports.has(p.principal_id)) {
-        reports.add(p.principal_id);
-        grew = true;
-      }
-    }
-  }
-  return people.filter((p) => !reports.has(p.principal_id) && p.status === 'active').slice().sort(byLabel);
-}
-
 // ---- tree view state ---------------------------------------------------------
 
 export type Selection = { kind: 'unit' | 'person'; id: string } | null;
 
+/** The tree is read-only (ADR-0142 D14): it expands and selects, nothing more. */
 export interface TreeViewState {
   expanded: ReadonlySet<string>;
   selected: Selection;
-  /** A unit being moved: the next unit chosen becomes its parent. */
-  moving: string | null;
-  error: string | null;
 }
 
 export type TreeAction =
   | { type: 'toggle'; unitId: string }
   | { type: 'expandAll'; unitIds: readonly string[] }
   | { type: 'collapseAll' }
-  | { type: 'select'; selection: Selection }
-  | { type: 'startMove'; unitId: string }
-  | { type: 'cancelMove' }
-  | { type: 'chooseTarget'; parentId: string; units: readonly OrgUnit[] }
-  | { type: 'moved' };
+  | { type: 'select'; selection: Selection };
 
-export const initialTreeView: TreeViewState = { expanded: new Set(), selected: null, moving: null, error: null };
+export const initialTreeView: TreeViewState = { expanded: new Set(), selected: null };
 
 export function treeReducer(s: TreeViewState, a: TreeAction): TreeViewState {
   switch (a.type) {
@@ -161,20 +103,7 @@ export function treeReducer(s: TreeViewState, a: TreeAction): TreeViewState {
     case 'collapseAll':
       return { ...s, expanded: new Set() };
     case 'select':
-      return { ...s, selected: a.selection, error: null };
-    case 'startMove':
-      return { ...s, moving: a.unitId, error: null };
-    case 'cancelMove':
-      return { ...s, moving: null, error: null };
-    case 'chooseTarget': {
-      if (!s.moving) return s;
-      const why = canMoveUnit(a.units, s.moving, a.parentId);
-      // An invalid target keeps the move open with the reason, so the person
-      // can pick another one rather than start over.
-      return { ...s, error: why || null };
-    }
-    case 'moved':
-      return { ...s, moving: null, error: null };
+      return { ...s, selected: a.selection };
   }
 }
 

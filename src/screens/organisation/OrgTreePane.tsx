@@ -1,28 +1,27 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Button, ErrorState, ReasonField, useReasonGate } from '@/design-system/components';
+import { Button, ErrorState } from '@/design-system/components';
 import { cn } from '@/design-system/lib/utils';
 import { ipc } from '@/ipc';
-import { queryClient } from '@/lib/queryClient';
 import { useKernelQuery } from '@/lib/useKernelQuery';
-import { useMutation } from '@/lib/useMutation';
-import { useCommandGate } from '@/lib/useCommandGate';
 import {
   buildTree,
-  descendants,
-  editBlockedReason,
   formatLimit,
   initialTreeView,
-  managerCandidates,
   treeReducer,
   type TreeNode,
 } from '@/lib/hierarchy';
 import type { OrgPerson, OrgUnit } from '@/ipc/types-hierarchy';
-import { Notice, Section, SelectField, SourceBadge, TextField } from './shared';
+import { Notice, Section, SourceBadge } from './shared';
 
-const refreshOrg = () => void queryClient.invalidateQueries({ queryKey: ['org'] });
+/**
+ * ADR-0142 D14 (amendment 2026-11-25): people, units, groups and managers come
+ * from the identity provider; this console only shows them.
+ */
+export const IDENTITY_PROVIDER_OWNED =
+  'People, units, groups and managers come from your identity provider. Change them there; the next sync shows them here.';
 
-/** The org tree (units → sub-units, heads, members) with a detail editor. */
+/** The org tree (units → sub-units, heads, members) with read-only details. */
 export function OrgTreePane() {
   const units = useKernelQuery(['org', 'units'], () => ipc.listOrgUnits());
   const people = useKernelQuery(['org', 'people'], () => ipc.listOrgPeople('', '', true));
@@ -89,9 +88,6 @@ export function OrgTreePane() {
           <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'collapseAll' })}>
             Collapse all
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'select', selection: { kind: 'unit', id: '' } })}>
-            New unit
-          </Button>
         </div>
         {error && <ErrorState reason={error} whatToDo="The organisation could not be read. Check the connection." />}
         {units.isLoading || people.isLoading ? (
@@ -113,11 +109,10 @@ export function OrgTreePane() {
         )}
       </div>
       <aside aria-label="Details" className="flex flex-col gap-3">
-        {view.selected?.kind === 'unit' && (
-          <UnitEditor key={view.selected.id || 'new'} unit={selectedUnit} units={units.data ?? []} people={people.data ?? []} onDone={() => dispatch({ type: 'select', selection: null })} />
-        )}
-        {selectedPerson && <PersonEditor key={selectedPerson.principal_id} person={selectedPerson} units={units.data ?? []} people={people.data ?? []} />}
-        {!view.selected && <p className="text-[12px] text-[var(--fg-muted)]">Select a unit or a person to see and edit it.</p>}
+        <Notice>{IDENTITY_PROVIDER_OWNED}</Notice>
+        {selectedUnit && <UnitDetails unit={selectedUnit} units={units.data ?? []} people={people.data ?? []} />}
+        {selectedPerson && <PersonDetails person={selectedPerson} units={units.data ?? []} people={people.data ?? []} />}
+        {!view.selected && <p className="text-[12px] text-[var(--fg-muted)]">Select a unit or a person to see it.</p>}
       </aside>
     </div>
   );
@@ -144,78 +139,28 @@ function PersonRow({ p, selected, onSelect }: { p: OrgPerson; selected: boolean;
   );
 }
 
-function UnitEditor({ unit, units, people, onDone }: { unit?: OrgUnit; units: OrgUnit[]; people: OrgPerson[]; onDone: () => void }) {
-  const gate = useCommandGate('change the organisation');
-  const reason = useReasonGate();
-  const blank: OrgUnit = { id: '', name: '', parent_id: '', head_id: '', source: 'editor', connection_id: '', external_id: '', member_count: 0, editable: true };
-  const [draft, setDraft] = useState<OrgUnit>(unit ?? blank);
-  const save = useMutation(ipc.saveOrgUnit);
-  const del = useMutation(ipc.deleteOrgUnit);
-  const blocked = unit ? editBlockedReason(unit) : undefined;
-  const below = unit ? descendants(units, unit.id) : new Set<string>();
-  const parents = [{ value: '', label: '— top level —' }, ...units.filter((u) => u.id !== unit?.id && !below.has(u.id)).map((u) => ({ value: u.id, label: u.name }))];
-  const disabled = Boolean(gate || blocked);
-  const onSave = async () => {
-    const r = await save.mutate(draft, reason.reason);
-    if (r) {
-      reason.reset();
-      refreshOrg();
-      if (!unit) onDone();
-    }
-  };
-  const onDelete = async () => {
-    if (!unit) return;
-    const r = await del.mutate(unit.id, reason.reason);
-    if (r) {
-      reason.reset();
-      refreshOrg();
-      onDone();
-    }
-  };
+function UnitDetails({ unit, units, people }: { unit: OrgUnit; units: OrgUnit[]; people: OrgPerson[] }) {
+  const parent = units.find((u) => u.id === unit.parent_id);
+  const head = people.find((p) => p.principal_id === unit.head_id);
   return (
-    <Section title={unit ? `Unit · ${unit.name}` : 'New unit'}>
-      {blocked && <Notice>{blocked}</Notice>}
-      <TextField id="unit-name" label="Name" value={draft.name} onChange={(name) => setDraft({ ...draft, name })} disabled={disabled} />
-      <SelectField id="unit-parent" label="Parent unit (move)" value={draft.parent_id} onChange={(parent_id) => setDraft({ ...draft, parent_id })} options={parents} disabled={disabled} />
-      <SelectField
-        id="unit-head"
-        label="Head"
-        value={draft.head_id}
-        onChange={(head_id) => setDraft({ ...draft, head_id })}
-        options={[{ value: '', label: '— none —' }, ...people.filter((p) => p.status === 'active').map((p) => ({ value: p.principal_id, label: p.display_name || p.principal_id }))]}
-        disabled={disabled}
-      />
-      {!disabled && <ReasonField gate={reason} id="unit-reason" />}
-      {(save.error || del.error) && <ErrorState reason={(save.error ?? del.error)!} whatToDo="Nothing was changed." />}
-      <div className="flex gap-2">
-        <Button size="sm" disabled={disabled || !reason.satisfied || !draft.name.trim() || save.isLoading} title={gate ?? blocked} onClick={() => void onSave()}>
-          {unit ? 'Save unit' : 'Create unit'}
-        </Button>
-        {unit && (
-          <Button size="sm" variant="secondary" disabled={disabled || !reason.satisfied || del.isLoading} onClick={() => void onDelete()}>
-            Delete unit
-          </Button>
-        )}
-      </div>
+    <Section title={`Unit · ${unit.name}`}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
+        <dt className="text-[var(--fg-muted)]">Parent unit</dt>
+        <dd>{parent?.name ?? '—'}</dd>
+        <dt className="text-[var(--fg-muted)]">Head</dt>
+        <dd>{head ? head.display_name || head.principal_id : '—'}</dd>
+        <dt className="text-[var(--fg-muted)]">Members</dt>
+        <dd>{unit.member_count}</dd>
+        <dt className="text-[var(--fg-muted)]">Source</dt>
+        <dd>{unit.source}{unit.connection_id ? ` · ${unit.connection_id}` : ''}{unit.external_id ? ` · ${unit.external_id}` : ''}</dd>
+      </dl>
     </Section>
   );
 }
 
-function PersonEditor({ person, units, people }: { person: OrgPerson; units: OrgUnit[]; people: OrgPerson[] }) {
-  const gate = useCommandGate('change the organisation');
-  const reason = useReasonGate();
-  const [draft, setDraft] = useState<OrgPerson>(person);
-  const save = useMutation(ipc.saveOrgPerson);
-  const active = useMutation(ipc.setOrgPersonActive);
-  const blocked = editBlockedReason(person);
-  const disabled = Boolean(gate || blocked);
-  const managers = managerCandidates(people, person.principal_id);
-  const after = async (r: unknown) => {
-    if (r) {
-      reason.reset();
-      refreshOrg();
-    }
-  };
+function PersonDetails({ person, units, people }: { person: OrgPerson; units: OrgUnit[]; people: OrgPerson[] }) {
+  const unit = units.find((u) => u.id === person.unit_id);
+  const manager = people.find((p) => p.principal_id === person.manager_id);
   return (
     <Section title={person.display_name || person.principal_id}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
@@ -223,6 +168,12 @@ function PersonEditor({ person, units, people }: { person: OrgPerson; units: Org
         <dd className="font-mono">user:{person.principal_id}</dd>
         <dt className="text-[var(--fg-muted)]">Status</dt>
         <dd>{person.status}</dd>
+        <dt className="text-[var(--fg-muted)]">Title</dt>
+        <dd>{person.title || '—'}</dd>
+        <dt className="text-[var(--fg-muted)]">Unit</dt>
+        <dd>{unit?.name ?? '—'}</dd>
+        <dt className="text-[var(--fg-muted)]">Manager</dt>
+        <dd>{manager ? manager.display_name || manager.principal_id : '—'}</dd>
         <dt className="text-[var(--fg-muted)]">Source</dt>
         <dd>{person.source}{person.connection_id ? ` · ${person.connection_id}` : ''}</dd>
         <dt className="text-[var(--fg-muted)]">Roles</dt>
@@ -234,42 +185,6 @@ function PersonEditor({ person, units, people }: { person: OrgPerson; units: Org
         <dt className="text-[var(--fg-muted)]">Approval limits</dt>
         <dd>{person.approval_limits.length ? person.approval_limits.map((l) => <div key={`${l.class}/${l.measure}`}>{formatLimit(l)}</div>) : '—'}</dd>
       </dl>
-      {blocked && <Notice>{blocked}</Notice>}
-      <TextField id="person-title" label="Title" value={draft.title} onChange={(title) => setDraft({ ...draft, title })} disabled={disabled} />
-      <SelectField
-        id="person-unit"
-        label="Unit"
-        value={draft.unit_id}
-        onChange={(unit_id) => setDraft({ ...draft, unit_id })}
-        options={[{ value: '', label: '— none —' }, ...units.map((u) => ({ value: u.id, label: u.name }))]}
-        disabled={disabled}
-      />
-      <SelectField
-        id="person-manager"
-        label="Manager"
-        value={draft.manager_id}
-        onChange={(manager_id) => setDraft({ ...draft, manager_id })}
-        options={[{ value: '', label: '— none —' }, ...managers.map((m) => ({ value: m.principal_id, label: m.display_name || m.principal_id }))]}
-        disabled={disabled}
-      />
-      {!disabled && <ReasonField gate={reason} id="person-reason" />}
-      {(save.error || active.error) && <ErrorState reason={(save.error ?? active.error)!} whatToDo="Nothing was changed." />}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={disabled || !reason.satisfied || save.isLoading} title={gate ?? blocked} onClick={() => void save.mutate(draft, reason.reason).then(after)}>
-          Save person
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disabled || !reason.satisfied || active.isLoading}
-          onClick={() => void active.mutate(person.principal_id, person.status !== 'active', reason.reason).then(after)}
-        >
-          {person.status === 'active' ? 'Suspend' : 'Reactivate'}
-        </Button>
-      </div>
-      {person.status === 'active' && !disabled && (
-        <p className="text-[10.5px] text-[var(--fg-muted)]">Suspending revokes access and withdraws their pending approvals; it deletes nothing.</p>
-      )}
     </Section>
   );
 }

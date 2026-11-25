@@ -24,13 +24,7 @@ export const hierarchyClient = {
   listScimConnections: (): Promise<h.ScimConnection[]> => invoke<h.ScimConnection[]>('op_org_list_scim_connections'),
   getReconcileStatus: (): Promise<h.ReconcileStatus> => invoke<h.ReconcileStatus>('op_org_get_reconcile_status'),
 
-  saveOrgUnit: (unit: h.OrgUnit, reason: string): Promise<h.OrgUnit> =>
-    invoke<h.OrgUnit>('op_org_save_unit', { unit, reason }),
-  deleteOrgUnit: (id: string, reason: string): Promise<h.OrgAck> => invoke<h.OrgAck>('op_org_delete_unit', { id, reason }),
-  saveOrgPerson: (person: h.OrgPerson, reason: string): Promise<h.OrgPerson> =>
-    invoke<h.OrgPerson>('op_org_save_person', { person, reason }),
-  setOrgPersonActive: (principalId: string, active: boolean, reason: string): Promise<h.OrgPerson> =>
-    invoke<h.OrgPerson>('op_org_set_person_active', { principal_id: principalId, active, reason }),
+  // No unit, person or group writes: they come from the identity provider (ADR-0142 D14).
   /** Stores AND applies the rule set. Offer it only after a preview of exactly this rule. */
   saveMappingRule: (rule: h.MappingRule, reason: string): Promise<h.SaveMappingRuleResponse> =>
     invoke<h.SaveMappingRuleResponse>('op_org_save_mapping_rule', { rule, reason }),

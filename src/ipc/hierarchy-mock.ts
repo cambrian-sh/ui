@@ -1,6 +1,6 @@
 /* Mock twin of ipc/hierarchy-client.ts (dev mock mode, tests, screenshots).
- * Models the kernel rules the console relies on: directory-owned rows are not
- * editable (FAILED_PRECONDITION), a rule assigning operator/admin must be
+ * Models the kernel rules the console relies on: people, units and groups come
+ * from the identity provider and are never edited here (ADR-0142 D14), a rule assigning operator/admin must be
  * privileged, a preview writes nothing, a mutation needs a reason, and a SCIM
  * bearer is returned once and never again (the listing carries its last four).
  */
@@ -60,7 +60,6 @@ export function createHierarchyMock() {
   const needReason = (reason: string) => {
     if (!reason.trim()) throw 'InvalidArgument: a reason is required';
   };
-  const ownedRefusal = 'FailedPrecondition: this record comes from a directory; edit it at the directory';
 
   const matches = (r: h.MappingRule, p: h.OrgPerson): boolean => {
     const m = r.match;
@@ -176,41 +175,6 @@ export function createHierarchyMock() {
     },
     async getReconcileStatus(): Promise<h.ReconcileStatus> {
       return { ...reconcile };
-    },
-    async saveOrgUnit(u: h.OrgUnit, reason: string): Promise<h.OrgUnit> {
-      needReason(reason);
-      const existing = units.find((x) => x.id === u.id);
-      if (existing && !existing.editable) throw ownedRefusal;
-      const saved = { ...u, id: u.id || u.name.toLowerCase().replace(/\W+/g, '-') || `unit-${++seq}`, source: existing?.source ?? 'editor', editable: true };
-      units = existing ? units.map((x) => (x.id === saved.id ? saved : x)) : [...units, saved];
-      return saved;
-    },
-    async deleteOrgUnit(id: string, reason: string): Promise<h.OrgAck> {
-      needReason(reason);
-      const u = units.find((x) => x.id === id);
-      if (u && !u.editable) throw ownedRefusal;
-      if (units.some((x) => x.parent_id === id)) throw 'FailedPrecondition: the unit still has sub-units';
-      units = units.filter((x) => x.id !== id);
-      return { ok: true, deduped: false };
-    },
-    async saveOrgPerson(p: h.OrgPerson, reason: string): Promise<h.OrgPerson> {
-      needReason(reason);
-      const existing = people.find((x) => x.principal_id === p.principal_id);
-      if (existing && !existing.editable) throw ownedRefusal;
-      if (p.manager_id && p.manager_id === p.principal_id) throw 'InvalidArgument: a person cannot manage themselves';
-      const saved: h.OrgPerson = existing
-        ? { ...existing, display_name: p.display_name, email: p.email, unit_id: p.unit_id, title: p.title, manager_id: p.manager_id, attributes: p.attributes }
-        : { ...p, principal_id: p.principal_id || `person-${++seq}`, source: 'editor', editable: true, status: 'active' };
-      people = existing ? people.map((x) => (x.principal_id === saved.principal_id ? saved : x)) : [...people, saved];
-      return structuredClone(saved);
-    },
-    async setOrgPersonActive(principalId: string, active: boolean, reason: string): Promise<h.OrgPerson> {
-      needReason(reason);
-      const p = people.find((x) => x.principal_id === principalId);
-      if (!p) throw 'NotFound';
-      if (!p.editable) throw ownedRefusal;
-      p.status = active ? 'active' : 'suspended';
-      return structuredClone(p);
     },
     async saveMappingRule(rule: h.MappingRule, reason: string): Promise<h.SaveMappingRuleResponse> {
       needReason(reason);

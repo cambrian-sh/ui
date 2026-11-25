@@ -3066,38 +3066,6 @@ async fn op_org_get_reconcile_status(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-async fn op_org_save_unit(
-    transport: State<'_, Transport>,
-    unit: pb::org::OrgUnit, reason: String,
-) -> Result<pb::org::OrgUnit, String> {
-    transport.inner().clone().save_org_unit(unit, reason).await
-}
-
-#[tauri::command(rename_all = "snake_case")]
-async fn op_org_delete_unit(
-    transport: State<'_, Transport>,
-    id: String, reason: String,
-) -> Result<pb::org::OrgAck, String> {
-    transport.inner().clone().delete_org_unit(id, reason).await
-}
-
-#[tauri::command(rename_all = "snake_case")]
-async fn op_org_save_person(
-    transport: State<'_, Transport>,
-    person: pb::org::OrgPerson, reason: String,
-) -> Result<pb::org::OrgPerson, String> {
-    transport.inner().clone().save_org_person(person, reason).await
-}
-
-#[tauri::command(rename_all = "snake_case")]
-async fn op_org_set_person_active(
-    transport: State<'_, Transport>,
-    principal_id: String, active: bool, reason: String,
-) -> Result<pb::org::OrgPerson, String> {
-    transport.inner().clone().set_org_person_active(principal_id, active, reason).await
-}
-
-#[tauri::command(rename_all = "snake_case")]
 async fn op_org_save_mapping_rule(
     transport: State<'_, Transport>,
     rule: pb::org::MappingRule, reason: String,
@@ -3423,10 +3391,6 @@ pub fn run() {
             op_org_get_approval_settings,
             op_org_list_scim_connections,
             op_org_get_reconcile_status,
-            op_org_save_unit,
-            op_org_delete_unit,
-            op_org_save_person,
-            op_org_set_person_active,
             op_org_save_mapping_rule,
             op_org_delete_mapping_rule,
             op_org_apply_mapping_rules,
