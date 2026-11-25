@@ -427,6 +427,8 @@ mod tests {
             missing: vec![],
             created_at: ts(1_800_000_000),
             evaluations: vec![],
+            cited_report_versions: vec![],
+            cited_claim_revisions: vec![],
         };
         let r: DecisionRecord = p.into();
         assert_eq!(r.decided_at_unix_ms, 1_800_000_000_000);
@@ -517,6 +519,7 @@ mod tests {
                     ..Default::default()
                 }),
                 do_nothing_forecast: "cit-1".into(),
+                ..Default::default()
             }),
             ..Default::default()
         }

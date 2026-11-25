@@ -248,6 +248,14 @@ message DecisionPart {
   // forecasting the success measure at the check date if nobody acts. It
   // is read and frozen at approval, as the proposer.
   string do_nothing_forecast = 3;
+  // cited_report_versions are published report versions ("rptv_…") and
+  // cited_claim_revisions committed claim revisions ("<entity>@<item>") the
+  // decision rests on (ADR-0178 D10). Each is checked as the proposer when
+  // the action is proposed: a version must be published and readable in
+  // full, a revision committed and readable; otherwise the proposal is
+  // refused. The decision then cites each in its case with role cited.
+  repeated string cited_report_versions = 4;
+  repeated string cited_claim_revisions = 5;
 }
 
 // DecisionOption is one option considered.
@@ -347,6 +355,11 @@ message DecisionRecord {
   // evaluations are the outcome evaluations of this decision, oldest first
   // (ADR-0171 D1, D2): the check date's, the maturity one and revisions.
   repeated OutcomeEvaluation evaluations = 19;
+  // cited_report_versions and cited_claim_revisions are the report versions
+  // and claim revisions the decision cites, as checked at proposal
+  // (ADR-0178 D10).
+  repeated string cited_report_versions = 20;
+  repeated string cited_claim_revisions = 21;
 }
 
 // OutcomeEvaluation is one evaluation of a decision's outcome (ADR-0171 D1).
