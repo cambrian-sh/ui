@@ -56,8 +56,17 @@ service ActionsPlane {
   // frozen do-nothing forecast (ADR-0169 D9). Open to every signed-in
   // person; each record is read through its approval fence (A1), so a
   // person who may not see the approved payload sees none of it. An
-  // unknown key and a hidden record answer the same: an empty list.
+  // unknown key and a hidden record answer the same: an empty list. Each
+  // record carries the outcome evaluations written for it so far (ADR-0171
+  // D1, D2), read through the same fence.
   rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
+
+  // GetOutcomeBacklog counts the decision outcome checks that are due and
+  // how many of them have their first evaluation written, with the lag from
+  // check date to that evaluation (ADR-0171 D1, S1; ENG-2719). Counts only,
+  // no record content, over every decision with a check date; Operator only.
+  // Unavailable when no outcome layer is built.
+  rpc GetOutcomeBacklog(GetOutcomeBacklogRequest) returns (OutcomeBacklog);
 }
 
 service AgentActions {
@@ -335,6 +344,31 @@ message DecisionRecord {
   // missing lists the parts the proposer did not state.
   repeated string missing = 17;
   google.protobuf.Timestamp created_at = 18;
+  // evaluations are the outcome evaluations of this decision, oldest first
+  // (ADR-0171 D1, D2): the check date's, the maturity one and revisions.
+  repeated OutcomeEvaluation evaluations = 19;
+}
+
+// OutcomeEvaluation is one evaluation of a decision's outcome (ADR-0171 D1).
+message OutcomeEvaluation {
+  string id = 1;
+  // pass is which read wrote it: check, maturity, revision or now.
+  string pass = 2;
+  // maturity: provisional, mature or revised (empty on rows written before
+  // maturity rules: read as mature).
+  string maturity = 3;
+  // comparison is the outcome against the forecast and the expectation;
+  // "cannot_measure" when the outcome could not be read.
+  string comparison = 4;
+  // at is the time the outcome was read as of; evaluated_at when the
+  // evaluation was computed.
+  google.protobuf.Timestamp at = 5;
+  google.protobuf.Timestamp evaluated_at = 6;
+  // revises is the evaluation a revised one revises.
+  string revises = 7;
+  // statement says it in plain words; never "caused by the action" (D3).
+  string statement = 8;
+  repeated string run_ids = 9;
 }
 
 // ---------------------------------------------------------------------------
@@ -398,4 +432,36 @@ message ListDecisionRecordsRequest {
 
 message ListDecisionRecordsResponse {
   repeated DecisionRecord records = 1;
+}
+
+message GetOutcomeBacklogRequest {
+  // check_from and check_to bound the check dates counted (either unset =
+  // open); as_of is "now" for what counts as due (unset = the server's now).
+  google.protobuf.Timestamp check_from = 1;
+  google.protobuf.Timestamp check_to = 2;
+  google.protobuf.Timestamp as_of = 3;
+}
+
+// OutcomeBacklog is the state of the decision outcome checks at as_of.
+message OutcomeBacklog {
+  google.protobuf.Timestamp as_of = 1;
+  // scheduled: decisions in range with a check run; due: those whose check
+  // date has passed; evaluated: due ones with an evaluation written;
+  // pending = due - evaluated.
+  int64 scheduled = 2;
+  int64 due = 3;
+  int64 evaluated = 4;
+  int64 pending = 5;
+  // unscheduled_due: decisions in range with a passed check date and no
+  // check run yet (the reconcile pass schedules them).
+  int64 unscheduled_due = 6;
+  // oldest_pending_check_at is the earliest check date still pending.
+  google.protobuf.Timestamp oldest_pending_check_at = 7;
+  // The lag from a decision's check date to its first evaluation being
+  // written, over the evaluated ones, in seconds.
+  double lag_p50_seconds = 8;
+  double lag_p95_seconds = 9;
+  double lag_max_seconds = 10;
+  // last_evaluated_at is when the newest first evaluation was written.
+  google.protobuf.Timestamp last_evaluated_at = 11;
 }

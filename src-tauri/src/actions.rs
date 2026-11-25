@@ -426,6 +426,7 @@ mod tests {
             learning_excluded: false,
             missing: vec![],
             created_at: ts(1_800_000_000),
+            evaluations: vec![],
         };
         let r: DecisionRecord = p.into();
         assert_eq!(r.decided_at_unix_ms, 1_800_000_000_000);
