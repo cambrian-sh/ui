@@ -75,6 +75,10 @@ fn main() {
                 "../proto/knowledge/knowledge_review.proto",
                 "../proto/planning/soft_costs.proto",
                 "../proto/changelog/change_log_setup.proto",
+                // ADR-0179 D7 / ADR-0172 D8 (ENG-2907): the setup checklist's
+                // Metrics procedure, mounted by the packages plugin. Gated on
+                // "metrics-setup".
+                "../proto/metrics/metrics_setup.proto",
             ],
             &["../proto"],
         )
@@ -93,6 +97,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../proto/knowledge/knowledge_review.proto");
     println!("cargo:rerun-if-changed=../proto/planning/soft_costs.proto");
     println!("cargo:rerun-if-changed=../proto/changelog/change_log_setup.proto");
+    println!("cargo:rerun-if-changed=../proto/metrics/metrics_setup.proto");
 
     tauri_build::build();
 }

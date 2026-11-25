@@ -1,0 +1,166 @@
+// The metrics setup procedure's plane (ADR-0179 D6, D7; ADR-0172 D8;
+// ENG-2907).
+//
+// Putting a governed metric live is a step of setup (owner decision
+// 2026-11-25, option a). This plane lists every installed metric version with
+// where it stands on the go-live gate, and runs the gate from the setup
+// checklist: check periods against the source system's own report (read by
+// the connector, or a figure the person uploads with its evidence), ask a
+// finance-role approver to accept a mismatched period, and ask the holders of
+// the metric's owner role to put the version live. The approvals are answered
+// on the hub (OperatorConsole AnswerApproval), never here.
+//
+// Mounted via Registry.AddGRPCService behind the same operator auth as
+// everything else. The caller is the authenticated person; no request names
+// someone else. Every method that writes is a command: it carries a
+// command_id, runs through the audited operator mutation lane and is
+// idempotent on command_id.
+syntax = "proto3";
+
+package cambrian.premium.metrics;
+
+option go_package = "github.com/cambrian-sh/cambrian-premium/api/proto/metrics;metricspb";
+
+import "google/protobuf/timestamp.proto";
+
+service MetricsSetup {
+  // ListMetricVersions lists every installed metric version with its go-live
+  // state and the latest check of each period checked so far.
+  rpc ListMetricVersions(ListMetricVersionsRequest) returns (ListMetricVersionsResponse);
+
+  // CheckPeriods computes the version for each period as the caller and
+  // compares it with the source report within the declared tolerance.
+  // InvalidArgument for a period that is not of the reconciliation's grain,
+  // or a missing upload when the connector does not read the report.
+  rpc CheckPeriods(CheckPeriodsRequest) returns (CheckPeriodsResponse);
+
+  // RequestPeriodAcceptance asks a finance-role approver to accept a check
+  // that did not match, with the caller's written reason.
+  rpc RequestPeriodAcceptance(RequestPeriodAcceptanceRequest) returns (ApprovalRaised);
+
+  // RequestGoLive asks the holders of the metric's owner role to put the
+  // version live on checks that each matched or were accepted.
+  // FailedPrecondition when a check neither matched nor was accepted.
+  rpc RequestGoLive(RequestGoLiveRequest) returns (ApprovalRaised);
+}
+
+message ListMetricVersionsRequest {}
+
+message ListMetricVersionsResponse {
+  repeated MetricVersion versions = 1;
+}
+
+// MetricVersion is one installed metric version.
+message MetricVersion {
+  // ref is "<id>@<version>".
+  string ref = 1;
+  string metric_id = 2;
+  int32 version = 3;
+  string name = 4;
+  string label = 5;
+  string description = 6;
+  // type is simple, ratio or derived.
+  string type = 7;
+  // owner_role is the org-directory role whose holders approve go-live.
+  string owner_role = 8;
+  string package = 9;
+  // reconciliation is absent when the version declares none: it cannot go
+  // live.
+  Reconciliation reconciliation = 10;
+  // state is not_checked | mismatched | waiting_for_finance | ready |
+  // waiting_for_go_live | live | no_reconciliation.
+  string state = 11;
+  // checks are the latest check of each period checked so far, oldest
+  // period first.
+  repeated PeriodCheck checks = 12;
+  // pending_approval_id is the go-live approval waiting, when one is.
+  string pending_approval_id = 13;
+}
+
+message Reconciliation {
+  // source is connector or upload.
+  string source = 1;
+  string connector = 2;
+  string report = 3;
+  // grain is day, week, month, quarter or year.
+  string grain = 4;
+  string tolerance_abs = 5;
+  double tolerance_rel = 6;
+  int32 currency_rounding = 7;
+  // connector_reads_report: the deployment declares a report reader for the
+  // connector; otherwise every figure is uploaded.
+  bool connector_reads_report = 8;
+}
+
+// PeriodCheck is one period's comparison.
+message PeriodCheck {
+  string check_id = 1;
+  google.protobuf.Timestamp period_start = 2;
+  google.protobuf.Timestamp period_end = 3;
+  string run_id = 4;
+  // cambrian_value and source_value are decimal text; empty when absent.
+  string cambrian_value = 5;
+  string source_value = 6;
+  // source_kind is connector or upload.
+  string source_kind = 7;
+  string difference = 8;
+  bool matched = 9;
+  string reason = 10;
+  string checked_by = 11;
+  google.protobuf.Timestamp checked_at = 12;
+  // accepted_by and accepted_reason are set when a finance-role approver
+  // accepted the mismatch.
+  string accepted_by = 13;
+  string accepted_reason = 14;
+  // acceptance_pending: an acceptance was asked for and is not answered.
+  bool acceptance_pending = 15;
+}
+
+message CheckPeriodsRequest {
+  string metric_id = 1;
+  int32 version = 2;
+  // period_starts are the first days of the periods (UTC dates, YYYY-MM-DD).
+  repeated string period_starts = 3;
+  // uploads are the source report's figures per period start, needed when
+  // the connector does not read the report.
+  repeated Upload uploads = 4;
+  string reason = 5;
+  string command_id = 6;
+}
+
+message Upload {
+  string period_start = 1;
+  string value = 2;
+  // evidence says where the figure comes from (required).
+  string evidence = 3;
+}
+
+message CheckPeriodsResponse {
+  repeated PeriodCheck checks = 1;
+  // deduped: the command_id was already applied; nothing else is set.
+  bool deduped = 2;
+}
+
+message RequestPeriodAcceptanceRequest {
+  string check_id = 1;
+  // reason is the written reason the finance approver reads (required).
+  string reason = 2;
+  double expiry_hours = 3;
+  string command_id = 4;
+}
+
+message RequestGoLiveRequest {
+  string metric_id = 1;
+  int32 version = 2;
+  repeated string check_ids = 3;
+  double expiry_hours = 4;
+  string reason = 5;
+  string command_id = 6;
+}
+
+message ApprovalRaised {
+  string approval_id = 1;
+  string state = 2;
+  string preview = 3;
+  bool deduped = 4;
+}

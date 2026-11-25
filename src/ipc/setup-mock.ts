@@ -33,6 +33,21 @@ export function createSetupMock() {
       currency: 'EUR', unit: 'h', source: 'drafted from data: wage × premium', classification: [], evidence_refs: [],
     },
   ];
+  const metricVersions: s.MetricVersion[] = [
+    {
+      ref: 'sales.gross_margin@2', metric_id: 'sales.gross_margin', version: 2, name: 'gross_margin', label: 'Gross margin',
+      description: 'Invoice Analysis margin: untaxed amount less quantity times standard cost', metric_type: 'derived',
+      owner_role: 'finance_controller', package: 'sales-metrics@1.0.0',
+      reconciliation: { source: 'connector', connector: 'erp', report: 'invoice_analysis.margin', grain: 'month', tolerance_abs: '0.01',
+        tolerance_rel: 0, currency_rounding: 2, connector_reads_report: false },
+      state: 'not_checked', checks: [], pending_approval_id: '',
+    },
+    {
+      ref: 'sales.cogs@1', metric_id: 'sales.cogs', version: 1, name: 'cogs', label: '', description: '', metric_type: 'simple',
+      owner_role: 'finance_controller', package: 'sales-metrics@1.0.0', reconciliation: null, state: 'no_reconciliation', checks: [],
+      pending_approval_id: '',
+    },
+  ];
   const changeLogs: s.ChangeLogState[] = [
     {
       ingress_id: 'odoo', display_name: 'Odoo', state: 'ARMED', mapping_revision: 3, declared: true,
@@ -117,6 +132,51 @@ export function createSetupMock() {
         rule: `${ruleId}@${version + 1}`, approval_id: `apr-cost-${ruleId}`, state: 'pending', beneficiary: c.owner,
         preview: fix ? `fixed to ${fix.amount}` : 'confirmed as drafted', joined: false, deduped: false,
       };
+    },
+    async listMetricVersions(): Promise<s.MetricVersion[]> {
+      return metricVersions.map((v) => ({ ...v, checks: v.checks.map((c) => ({ ...c })) }));
+    },
+    async checkMetricPeriods(metricId: string, version: number, periodStarts: string[], uploads: s.MetricUpload[]): Promise<s.MetricChecks> {
+      const v = metricVersions.find((x) => x.metric_id === metricId && x.version === version);
+      if (!v || !v.reconciliation) throw new Error(`${metricId}@${version} cannot be checked`);
+      const checks = periodStarts.map((start, i): s.MetricPeriodCheck => {
+        const up = uploads.find((u) => u.period_start === start);
+        if (!v.reconciliation?.connector_reads_report && !up) throw new Error(`period ${start} needs an uploaded figure`);
+        const source = up ? up.value : '120.25';
+        const matched = source === '120.25';
+        return {
+          check_id: `mchk_mock_${metricId}_${start}_${i}`, period_start_unix_ms: Date.parse(start),
+          period_end_unix_ms: Date.parse(start) + 2_592_000_000, run_id: 'mrun_mock', cambrian_value: '120.25', source_value: source,
+          source_kind: up ? 'upload' : 'connector', difference: matched ? '0' : 'x', matched,
+          reason: matched ? '' : 'differs, outside the tolerance', checked_by: 'user:you', checked_at_unix_ms: Date.now(),
+          accepted_by: '', accepted_reason: '', acceptance_pending: false,
+        };
+      });
+      v.checks = checks;
+      v.state = checks.every((c) => c.matched) ? 'ready' : 'mismatched';
+      return { checks, deduped: false };
+    },
+    async requestMetricAcceptance(checkId: string, reason: string, expiryHours: number): Promise<s.MetricApproval> {
+      if (!reason.trim()) throw new Error('a written reason is required');
+      if (!(expiryHours > 0)) throw new Error('expiry_hours must be positive');
+      for (const v of metricVersions) {
+        const c = v.checks.find((x) => x.check_id === checkId);
+        if (c) {
+          c.acceptance_pending = true;
+          v.state = 'waiting_for_finance';
+          return { approval_id: `apr-accept-${checkId}`, state: 'pending', preview: reason, deduped: false };
+        }
+      }
+      throw new Error(`no check ${checkId}`);
+    },
+    async requestMetricGoLive(metricId: string, version: number, checkIds: string[], expiryHours: number): Promise<s.MetricApproval> {
+      if (!(expiryHours > 0)) throw new Error('expiry_hours must be positive');
+      const v = metricVersions.find((x) => x.metric_id === metricId && x.version === version);
+      if (!v) throw new Error(`no metric ${metricId}@${version}`);
+      if (checkIds.length === 0 || v.state !== 'ready') throw new Error('every period must match or be accepted first');
+      v.state = 'waiting_for_go_live';
+      v.pending_approval_id = `apr-golive-${metricId}`;
+      return { approval_id: v.pending_approval_id, state: 'pending', preview: `put ${v.ref} live`, deduped: false };
     },
     async listChangeLogs(ingressId = ''): Promise<s.ChangeLogState[]> {
       return changeLogs.filter((x) => !ingressId || x.ingress_id === ingressId).map((x) => ({ ...x }));

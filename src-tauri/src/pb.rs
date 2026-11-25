@@ -136,11 +136,18 @@ pub mod planning {
 pub mod changelog {
     tonic::include_proto!("cambrian.premium.changelog");
 }
+/// The Metrics setup procedure (ADR-0179 D7, ENG-2907), mounted by the
+/// packages plugin.
+pub mod metrics {
+    tonic::include_proto!("cambrian.premium.metrics");
+}
 
 /// The capability the kernel advertises once domain-knowledge review is served.
 pub const KNOWLEDGE_REVIEW_CAPABILITY: &str = "knowledge-review";
 /// The capability the kernel advertises once soft-cost confirmation is served.
 pub const SOFT_COSTS_CAPABILITY: &str = "soft-costs";
+/// The capability the kernel advertises once the metric go-live gate is served.
+pub const METRICS_SETUP_CAPABILITY: &str = "metrics-setup";
 
 /// The capability the kernel advertises when the access-policy plugin is active.
 /// The UI renders the policy console only when the handshake carries it

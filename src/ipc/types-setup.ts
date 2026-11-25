@@ -192,3 +192,86 @@ export interface RoleGrant {
   reviewed_at_unix_ms: number;
   note: string;
 }
+
+// ---- Metrics go-live (ADR-0179 D6, D7; ENG-2907) ----
+
+/** The capability the Metrics procedure's plane is advertised under. */
+export const METRICS_SETUP_CAPABILITY = 'metrics-setup';
+
+/** Where a metric version stands on the go-live gate. */
+export type MetricState =
+  | 'not_checked'
+  | 'mismatched'
+  | 'waiting_for_finance'
+  | 'ready'
+  | 'waiting_for_go_live'
+  | 'live'
+  | 'no_reconciliation';
+
+export interface MetricReconciliation {
+  /** connector | upload */
+  source: string;
+  connector: string;
+  report: string;
+  /** day | week | month | quarter | year */
+  grain: string;
+  tolerance_abs: string;
+  tolerance_rel: number;
+  currency_rounding: number;
+  /** The deployment reads the connector's report; otherwise figures are uploaded. */
+  connector_reads_report: boolean;
+}
+
+export interface MetricPeriodCheck {
+  check_id: string;
+  period_start_unix_ms: number;
+  period_end_unix_ms: number;
+  run_id: string;
+  cambrian_value: string;
+  source_value: string;
+  source_kind: string;
+  difference: string;
+  matched: boolean;
+  reason: string;
+  checked_by: string;
+  checked_at_unix_ms: number;
+  accepted_by: string;
+  accepted_reason: string;
+  acceptance_pending: boolean;
+}
+
+export interface MetricVersion {
+  ref: string;
+  metric_id: string;
+  version: number;
+  name: string;
+  label: string;
+  description: string;
+  metric_type: string;
+  owner_role: string;
+  package: string;
+  reconciliation: MetricReconciliation | null;
+  state: MetricState;
+  checks: MetricPeriodCheck[];
+  pending_approval_id: string;
+}
+
+export interface MetricUpload {
+  /** YYYY-MM-DD */
+  period_start: string;
+  value: string;
+  /** Where the figure comes from (required). */
+  evidence: string;
+}
+
+export interface MetricChecks {
+  checks: MetricPeriodCheck[];
+  deduped: boolean;
+}
+
+export interface MetricApproval {
+  approval_id: string;
+  state: string;
+  preview: string;
+  deduped: boolean;
+}

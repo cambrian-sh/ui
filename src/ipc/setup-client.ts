@@ -4,7 +4,8 @@
  * Every method invokes a Tauri command in src-tauri/src/setup.rs (+ lib.rs):
  * domain-knowledge review (capability `knowledge-review`), soft-cost
  * confirmation (`soft-costs`), change-log connection (`ingress-studio`), and
- * response times and role review (`org-directory`, ENG-2754).
+ * response times and role review (`org-directory`, ENG-2754), and the
+ * metrics go-live gate (`metrics-setup`, ENG-2907, src-tauri/src/metrics_setup.rs).
  * `command_id` is generated in the Rust core; `reason` is the audit reason.
  */
 
@@ -51,6 +52,32 @@ export const setupClient = {
       expiry_hours: expiryHours,
       backtest,
       reason,
+    }),
+  /** Every installed metric version and where it stands on the go-live gate (ENG-2907). */
+  listMetricVersions: (): Promise<s.MetricVersion[]> => invoke<s.MetricVersion[]>('op_setup_list_metric_versions'),
+  /** Check periods of a version against its source report; uploads when the connector does not read it. */
+  checkMetricPeriods: (
+    metricId: string,
+    version: number,
+    periodStarts: string[],
+    uploads: s.MetricUpload[],
+  ): Promise<s.MetricChecks> =>
+    invoke<s.MetricChecks>('op_setup_check_metric_periods', {
+      metric_id: metricId,
+      version,
+      period_starts: periodStarts,
+      uploads,
+    }),
+  /** Ask a finance-role approver to accept a mismatched period, with your reason. */
+  requestMetricAcceptance: (checkId: string, reason: string, expiryHours: number): Promise<s.MetricApproval> =>
+    invoke<s.MetricApproval>('op_setup_request_metric_acceptance', { check_id: checkId, reason, expiry_hours: expiryHours }),
+  /** Ask the holders of the metric's owner role to put the version live. */
+  requestMetricGoLive: (metricId: string, version: number, checkIds: string[], expiryHours: number): Promise<s.MetricApproval> =>
+    invoke<s.MetricApproval>('op_setup_request_metric_golive', {
+      metric_id: metricId,
+      version,
+      check_ids: checkIds,
+      expiry_hours: expiryHours,
     }),
   /** Every ingress's change-log state. */
   listChangeLogs: (ingressId = ''): Promise<s.ChangeLogState[]> =>

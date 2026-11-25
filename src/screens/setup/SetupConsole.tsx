@@ -15,12 +15,13 @@ import type {
   RoleGrant,
   UnconfirmedCost,
 } from '@/ipc/types-setup';
-import { KNOWLEDGE_REVIEW_CAPABILITY, SOFT_COSTS_CAPABILITY } from '@/ipc/types-setup';
+import { KNOWLEDGE_REVIEW_CAPABILITY, METRICS_SETUP_CAPABILITY, SOFT_COSTS_CAPABILITY } from '@/ipc/types-setup';
 import { errorMessage } from '@/lib/errorMessage';
 import { ORG_DIRECTORY_CAPABILITY } from '@/lib/hierarchy';
 import { useCapability, useCommandGate } from '@/lib/useCommandGate';
 import { useKernelQuery } from '@/lib/useKernelQuery';
 import { CoverageSection } from '@/screens/ingress-studio/CoverageSection';
+import { MetricsProcedure } from './MetricsProcedure';
 
 /** The capabilities behind the procedures this checklist reads. */
 export const INGRESS_STUDIO_CAPABILITY = 'ingress-studio';
@@ -33,6 +34,7 @@ export const SETUP_CAPABILITIES = [
   KNOWLEDGE_REVIEW_CAPABILITY,
   SOFT_COSTS_CAPABILITY,
   ORG_DIRECTORY_CAPABILITY,
+  METRICS_SETUP_CAPABILITY,
 ] as const;
 
 const input =
@@ -47,7 +49,8 @@ const muted = 'text-[12.5px] leading-[1.55] text-[var(--fg-muted)]';
  * actions where the kernel serves a call for them, and says plainly when it
  * does not. It is a thin reader of existing calls: mappings and history
  * coverage (Ingress Studio), identity links, change logs, domain knowledge
- * and soft costs, and organisation roles and response times (ENG-2754). The
+ * and soft costs, organisation roles and response times (ENG-2754), and
+ * putting governed metrics live (ADR-0179 D7, ENG-2907). The
  * layout stays minimal on purpose: the owner decides the product UI.
  */
 export function SetupConsole() {
@@ -56,6 +59,7 @@ export function SetupConsole() {
   const knowledge = useCapability(KNOWLEDGE_REVIEW_CAPABILITY);
   const costs = useCapability(SOFT_COSTS_CAPABILITY);
   const org = useCapability(ORG_DIRECTORY_CAPABILITY);
+  const metrics = useCapability(METRICS_SETUP_CAPABILITY);
   const gate = useCommandGate('confirm setup drafts');
 
   return (
@@ -89,6 +93,9 @@ export function SetupConsole() {
         <Procedure title="Organisation roles and response times" available={org} missing="the organisation directory">
           <ResponseTimesProcedure blocked={gate} />
           <RoleGrantsProcedure blocked={gate} />
+        </Procedure>
+        <Procedure title="Metrics go-live" available={metrics} missing="governed metrics">
+          <MetricsProcedure blocked={gate} />
         </Procedure>
       </div>
     </ScrollArea>

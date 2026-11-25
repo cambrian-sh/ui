@@ -12,6 +12,7 @@ mod ingress_studio;
 pub mod integrations;
 pub mod links;
 pub mod logs;
+pub mod metrics_setup;
 pub mod notes;
 pub mod oidc;
 pub mod org;
@@ -1372,6 +1373,45 @@ async fn op_setup_confirm_soft_cost(
         .clone()
         .setup_confirm_soft_cost(rule_id, version, fix, expiry_hours, backtest, reason)
         .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_list_metric_versions(
+    transport: State<'_, Transport>,
+) -> Result<Vec<crate::metrics_setup::MetricVersion>, String> {
+    transport.inner().clone().setup_list_metric_versions().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_check_metric_periods(
+    transport: State<'_, Transport>,
+    metric_id: String,
+    version: i32,
+    period_starts: Vec<String>,
+    uploads: Vec<crate::metrics_setup::MetricUpload>,
+) -> Result<crate::metrics_setup::MetricChecks, String> {
+    transport.inner().clone().setup_check_metric_periods(metric_id, version, period_starts, uploads).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_request_metric_acceptance(
+    transport: State<'_, Transport>,
+    check_id: String,
+    reason: String,
+    expiry_hours: f64,
+) -> Result<crate::metrics_setup::MetricApproval, String> {
+    transport.inner().clone().setup_request_metric_acceptance(check_id, reason, expiry_hours).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn op_setup_request_metric_golive(
+    transport: State<'_, Transport>,
+    metric_id: String,
+    version: i32,
+    check_ids: Vec<String>,
+    expiry_hours: f64,
+) -> Result<crate::metrics_setup::MetricApproval, String> {
+    transport.inner().clone().setup_request_metric_golive(metric_id, version, check_ids, expiry_hours).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -3502,6 +3542,10 @@ pub fn run() {
             op_setup_submit_knowledge_review,
             op_setup_list_soft_costs,
             op_setup_confirm_soft_cost,
+            op_setup_list_metric_versions,
+            op_setup_check_metric_periods,
+            op_setup_request_metric_acceptance,
+            op_setup_request_metric_golive,
             op_setup_list_change_logs,
             op_setup_connect_change_log,
             op_setup_list_response_times,
