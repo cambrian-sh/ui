@@ -40,6 +40,91 @@ service StudyPlane {
   // held-back parts, dataset, steps with their platform config, settled
   // blocks, the run ledger and the reviewer's objections; plus its state.
   rpc GetStudyRecord(GetStudyRecordRequest) returns (GetStudyRecordResponse);
+
+  // Study reports (ADR-0178 D4, D5; ENG-2813; owner decision 2026-11-25).
+  // A report version is an immutable, sealed view of reported studies. The
+  // author writes and answers through the agent tools; people read, comment
+  // and request changes here; approval is a hub item (AnswerApproval). Every
+  // report RPC is open to each signed-in person, and a version is shown only
+  // to a caller who may read every record it cites: anyone else gets
+  // NotFound, the same answer as for a version that does not exist.
+
+  // ListReportVersions lists the report versions of a study the caller may
+  // open, oldest first per report.
+  rpc ListReportVersions(ListReportVersionsRequest) returns (ListReportVersionsResponse);
+
+  // GetReportVersion opens one version: its sealed content and review, and
+  // the rendered HTML (the same bytes every time).
+  rpc GetReportVersion(GetReportVersionRequest) returns (GetReportVersionResponse);
+
+  // CommentOnReport records a review comment on a version in review,
+  // anchored to a section ("section:<id>"), a finding ("finding:<id>") or a
+  // citation ("citation:<kind>:<id>") of the version. Idempotent on
+  // command_id through the audited operator mutation lane.
+  rpc CommentOnReport(CommentOnReportRequest) returns (CommentOnReportResponse);
+
+  // RequestReportChanges ends a review without approval (in_review →
+  // changes_requested), with a reason. The author cannot. Idempotent on
+  // command_id.
+  rpc RequestReportChanges(RequestReportChangesRequest) returns (RequestReportChangesResponse);
+}
+
+message ReportVersionSummary {
+  string version_id = 1;
+  string report_id = 2;
+  int32 number = 3;
+  string kind = 4;
+  string title = 5;
+  // state: draft, in_review, changes_requested, approved, published or
+  // withdrawn.
+  string state = 6;
+  string hash = 7;
+  string author = 8;
+  // superseded_by is the next version's id, "" when none.
+  string superseded_by = 9;
+}
+
+message ListReportVersionsRequest {
+  string study_id = 1;
+}
+
+message ListReportVersionsResponse {
+  repeated ReportVersionSummary versions = 1;
+}
+
+message GetReportVersionRequest {
+  string version_id = 1;
+}
+
+message GetReportVersionResponse {
+  ReportVersionSummary version = 1;
+  // The version and its review (comments, answers, approvers) as JSON.
+  string view_json = 2;
+  // The rendered version.
+  string html = 3;
+}
+
+message CommentOnReportRequest {
+  string version_id = 1;
+  string anchor = 2;
+  string text = 3;
+  string command_id = 4;
+}
+
+message CommentOnReportResponse {
+  string comment_id = 1;
+  bool deduped = 2;
+}
+
+message RequestReportChangesRequest {
+  string version_id = 1;
+  string reason = 2;
+  string command_id = 3;
+}
+
+message RequestReportChangesResponse {
+  string state = 1;
+  bool deduped = 2;
 }
 
 message StartFixtureStudyRequest {
