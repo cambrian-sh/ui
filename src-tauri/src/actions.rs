@@ -429,6 +429,7 @@ mod tests {
             evaluations: vec![],
             cited_report_versions: vec![],
             cited_claim_revisions: vec![],
+            cited_model_versions: vec![],
         };
         let r: DecisionRecord = p.into();
         assert_eq!(r.decided_at_unix_ms, 1_800_000_000_000);

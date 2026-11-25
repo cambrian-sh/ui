@@ -256,6 +256,11 @@ message DecisionPart {
   // refused. The decision then cites each in its case with role cited.
   repeated string cited_report_versions = 4;
   repeated string cited_claim_revisions = 5;
+  // cited_model_versions are the registered model versions
+  // ("<model>@<number>") the decision used (ADR-0175 D8). Each must be
+  // readable by the proposer and not retired or rolled back; the decision
+  // cites each in its case, so "who used this version" finds it.
+  repeated string cited_model_versions = 6;
 }
 
 // DecisionOption is one option considered.
@@ -360,6 +365,9 @@ message DecisionRecord {
   // (ADR-0178 D10).
   repeated string cited_report_versions = 20;
   repeated string cited_claim_revisions = 21;
+  // cited_model_versions are the model versions the decision used, as
+  // checked at proposal (ADR-0175 D8).
+  repeated string cited_model_versions = 22;
 }
 
 // OutcomeEvaluation is one evaluation of a decision's outcome (ADR-0171 D1).
