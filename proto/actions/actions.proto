@@ -261,6 +261,25 @@ message DecisionPart {
   // readable by the proposer and not retired or rolled back; the decision
   // cites each in its case, so "who used this version" finds it.
   repeated string cited_model_versions = 6;
+  // cited_model_uses are the model versions the decision used together with
+  // the purpose each served (ADR-0175 D3, D4; owner decision on ENG-2782,
+  // option a). The decision-grade check reads that purpose record: a
+  // version of a purpose-profile family (agent equations and the declared
+  // families) is refused unless its record for this use and claim type is
+  // approved_for_use. A purpose-profile version cited only in
+  // cited_model_versions is refused: it has no purpose to check.
+  repeated CitedModelUse cited_model_uses = 7;
+}
+
+// CitedModelUse is one model version a decision used and the purpose it
+// served.
+message CitedModelUse {
+  // version is "<model>@<number>".
+  string version = 1;
+  // use is one of predict, explain, plan, simulate, monitor.
+  string use = 2;
+  // claim_type is the purpose's claim type, as its validation declares it.
+  string claim_type = 3;
 }
 
 // DecisionOption is one option considered.
@@ -368,6 +387,9 @@ message DecisionRecord {
   // cited_model_versions are the model versions the decision used, as
   // checked at proposal (ADR-0175 D8).
   repeated string cited_model_versions = 22;
+  // cited_model_uses are the model versions with the purpose each served,
+  // as checked at proposal (ADR-0175 D4).
+  repeated CitedModelUse cited_model_uses = 23;
 }
 
 // OutcomeEvaluation is one evaluation of a decision's outcome (ADR-0171 D1).
