@@ -940,6 +940,22 @@ pub struct OntologyDraftView {
     pub dry_run_class: String,
     pub dry_run_changes: Vec<OntologyChangeLine>,
     pub dry_run_refusal: String,
+    /// The deployment's draft checks, recorded once with the draft (for
+    /// example a probe of a drafted relation join at its source). Evidence
+    /// for the approver; none of them conditions the draft.
+    pub findings: Vec<OntologyDraftFinding>,
+}
+
+/// One recorded draft check result. `refusal` "" = the check ran; the check's
+/// own record stays a JSON string, so a new check needs no Rust release.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OntologyDraftFinding {
+    pub check: String,
+    pub subject: String,
+    pub summary: String,
+    pub refusal: String,
+    pub detail_json: String,
 }
 
 fn change_lines(v: Vec<pb::substrate::OntologyChange>) -> Vec<OntologyChangeLine> {
@@ -979,6 +995,17 @@ fn draft_from_wire(r: pb::substrate::GetOntologyDraftResponse) -> OntologyDraftV
         dry_run_class: r.dry_run_class,
         dry_run_changes: change_lines(r.dry_run_changes),
         dry_run_refusal: r.dry_run_refusal,
+        findings: r
+            .findings
+            .into_iter()
+            .map(|f| OntologyDraftFinding {
+                check: f.check,
+                subject: f.subject,
+                summary: f.summary,
+                refusal: f.refusal,
+                detail_json: f.detail_json,
+            })
+            .collect(),
     }
 }
 
@@ -1432,6 +1459,22 @@ mod tests {
             dry_run_class: "tightening".into(),
             dry_run_changes: vec![],
             dry_run_refusal: "moved".into(),
+            findings: vec![
+                pb::substrate::OntologyDraftFinding {
+                    check: "source_join".into(),
+                    subject: "relation placed_by".into(),
+                    summary: "8 of 10 rows join".into(),
+                    refusal: "".into(),
+                    detail_json: "{\"from_rows\":10}".into(),
+                },
+                pb::substrate::OntologyDraftFinding {
+                    check: "source_join".into(),
+                    subject: "relation ships_to".into(),
+                    summary: "".into(),
+                    refusal: "no proposer to read the source as".into(),
+                    detail_json: "".into(),
+                },
+            ],
         };
         let v = draft_from_wire(wire);
         assert_eq!(v.draft_id, "od_1");
@@ -1443,6 +1486,12 @@ mod tests {
         let json = serde_json::to_value(&v).unwrap();
         assert_eq!(json["specs"][0]["type"], "kind");
         assert_eq!(json["approval_id"], "apr-1");
+        assert_eq!(v.findings.len(), 2);
+        assert_eq!(json["findings"][0]["check"], "source_join");
+        assert_eq!(json["findings"][0]["subject"], "relation placed_by");
+        assert_eq!(json["findings"][0]["summary"], "8 of 10 rows join");
+        assert_eq!(json["findings"][0]["detail_json"], "{\"from_rows\":10}");
+        assert_eq!(v.findings[1].refusal, "no proposer to read the source as");
     }
 
     #[test]

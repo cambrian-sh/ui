@@ -3333,6 +3333,27 @@ export interface OntologyDraftView {
   dry_run_changes: OntologyChangeLine[];
   /** Why approving now would apply nothing; '' = it would apply as drafted. */
   dry_run_refusal: string;
+  /**
+   * The deployment's draft checks, recorded once with the draft (for example
+   * a probe of a drafted relation join at its source). Evidence for the
+   * approver; none of them conditions the draft. Empty when nothing was
+   * checked (or the kernel predates the checks).
+   */
+  findings: OntologyDraftFinding[];
+}
+
+/** One recorded draft check result (substrate OntologyDraftFinding). */
+export interface OntologyDraftFinding {
+  /** The check's name ("source_join"). */
+  check: string;
+  /** What it looked at ("relation placed_by"). */
+  subject: string;
+  /** The one line the approver reads first. */
+  summary: string;
+  /** Why the check could not run; '' = it ran. */
+  refusal: string;
+  /** The check's own record (counts, limits) as JSON; '' = none. */
+  detail_json: string;
 }
 
 // ── Object pages (ADR-0149 D7, substrate GetObject) ───────────────────────

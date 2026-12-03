@@ -880,6 +880,20 @@ message GetOntologyDraftResponse {
   string dry_run_class = 18;
   repeated OntologyChange dry_run_changes = 19;
   string dry_run_refusal = 20;
+  // The deployment's draft checks, run once when the draft was recorded, as
+  // its proposer (for example a bounded probe of a drafted relation join at
+  // its source). Evidence for the approver, never a condition of the draft.
+  repeated OntologyDraftFinding findings = 21;
+}
+
+message OntologyDraftFinding {
+  string check = 1;   // the check's name ("source_join")
+  string subject = 2; // what it looked at ("relation placed_by")
+  string summary = 3; // the one line the approver reads first
+  // Why the check could not run ("" = it ran).
+  string refusal = 4;
+  // The check's own record (counts, limits) as JSON; "" = none.
+  string detail_json = 5;
 }
 
 message AskKnowledgeRequest {

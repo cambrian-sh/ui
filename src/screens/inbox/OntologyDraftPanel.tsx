@@ -2,7 +2,7 @@ import { Button } from '@/design-system/components/ui/button';
 import { ReasonField, useReasonGate } from '@/design-system/components/cambrian/reason-field';
 import { ErrorState } from '@/design-system/components';
 import { ipc } from '@/ipc';
-import type { OntologyChangeLine, OntologyDraftSpec, OntologyDraftView } from '@/ipc/types';
+import type { OntologyChangeLine, OntologyDraftFinding, OntologyDraftSpec, OntologyDraftView } from '@/ipc/types';
 import { useKernelQuery } from '@/lib/useKernelQuery';
 import { formatUnixMs } from '@/lib/useCommandGate';
 
@@ -32,6 +32,23 @@ const COPY = {
   dryRunClean: 'Approving now would apply it as drafted.',
   dryRunNone: 'No dry run: the draft is no longer pending.',
   raw: 'Show the whole change as JSON',
+  checks: 'Checks run when it was drafted',
+  checksWhat: 'Evidence for your decision. A check never blocks the draft.',
+  notChecked: 'Not checked',
+  checkRaw: "Show the check's record as JSON",
+  probe: 'join probe',
+  joinedTo: 'joined to',
+  on: 'on',
+  side: 'Table',
+  rowsRead: 'Rows read',
+  matched: 'Matched',
+  unmatched: 'Unmatched',
+  nullKeys: 'Null keys',
+  fanOut: 'Fan-out',
+  noKeyMatched: 'no key matched',
+  cardinality: 'Cardinality',
+  nothingMatched: 'nothing (no rows matched)',
+  capped: (n: number) => `Counts cover only the first ${n} rows of a side that had more.`,
   state: 'State',
   approve: 'Approve and apply',
   reject: 'Reject',
@@ -94,6 +111,209 @@ function SpecDiff({ spec }: { spec: OntologyDraftSpec }) {
   );
 }
 
+/** A join probe's record, as the source join check stores it. */
+export interface JoinProbeDetail {
+  from_table: string;
+  to_table: string;
+  on: { from: string; to: string }[];
+  row_cap: number;
+  from_capped: boolean;
+  to_capped: boolean;
+  from_rows: number;
+  from_matched: number;
+  from_unmatched: number;
+  from_null_keys: number;
+  to_rows: number;
+  to_matched: number;
+  to_unmatched: number;
+  to_null_keys: number;
+  matched_keys: number;
+  fan_out_keys: number;
+  fan_out_share: number;
+  max_to_per_key: number;
+  /** '' when nothing matched. */
+  observed_cardinality: string;
+  declared_cardinality: string;
+}
+
+const PROBE_COUNTS = [
+  'from_rows',
+  'from_matched',
+  'from_unmatched',
+  'from_null_keys',
+  'to_rows',
+  'to_matched',
+  'to_unmatched',
+  'to_null_keys',
+] as const;
+
+/**
+ * The record read as a join probe when it has a probe's shape (both sides'
+ * counts); anything else stays raw JSON behind the disclosure. Chosen by
+ * shape, not by the check's name, so no check is special-cased here.
+ */
+export function joinProbeOf(detailJson: string): JoinProbeDetail | null {
+  if (!detailJson) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(detailJson);
+  } catch {
+    return null;
+  }
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (!PROBE_COUNTS.every((k) => typeof r[k] === 'number')) return null;
+  const num = (k: string) => (typeof r[k] === 'number' ? (r[k] as number) : 0);
+  const str = (k: string) => (typeof r[k] === 'string' ? (r[k] as string) : '');
+  const on = Array.isArray(r.on)
+    ? (r.on as unknown[]).flatMap((k) =>
+        typeof k === 'object' && k !== null
+          ? [{ from: String((k as Record<string, unknown>).from ?? ''), to: String((k as Record<string, unknown>).to ?? '') }]
+          : [],
+      )
+    : [];
+  return {
+    from_table: str('from_table'),
+    to_table: str('to_table'),
+    on,
+    row_cap: num('row_cap'),
+    from_capped: r.from_capped === true,
+    to_capped: r.to_capped === true,
+    from_rows: num('from_rows'),
+    from_matched: num('from_matched'),
+    from_unmatched: num('from_unmatched'),
+    from_null_keys: num('from_null_keys'),
+    to_rows: num('to_rows'),
+    to_matched: num('to_matched'),
+    to_unmatched: num('to_unmatched'),
+    to_null_keys: num('to_null_keys'),
+    matched_keys: num('matched_keys'),
+    fan_out_keys: num('fan_out_keys'),
+    fan_out_share: num('fan_out_share'),
+    max_to_per_key: num('max_to_per_key'),
+    observed_cardinality: str('observed_cardinality'),
+    // The check records "many" for an undeclared cardinality; keep that default.
+    declared_cardinality: str('declared_cardinality') || 'many',
+  };
+}
+
+function JoinProbeFacts({ p, label }: { p: JoinProbeDetail; label: string }) {
+  const sides = [
+    { side: 'from', name: p.from_table || 'from', rows: p.from_rows, matched: p.from_matched, unmatched: p.from_unmatched, nulls: p.from_null_keys },
+    { side: 'to', name: p.to_table || 'to', rows: p.to_rows, matched: p.to_matched, unmatched: p.to_unmatched, nulls: p.to_null_keys },
+  ];
+  const observed = p.observed_cardinality || COPY.nothingMatched;
+  // Declared one but the data fans out: the declaration would be wrong. The
+  // other way round (declared many, observed one) is still a valid many.
+  const mismatch = p.declared_cardinality === 'one' && p.observed_cardinality === 'many';
+  const fanOut =
+    p.matched_keys === 0
+      ? COPY.noKeyMatched
+      : `${Math.round(100 * p.fan_out_share)}% of ${p.matched_keys} matched keys meet several rows (${p.fan_out_keys}; up to ${p.max_to_per_key} per key)`;
+  const num = 'px-2 py-1 text-right font-mono';
+  const head = 'px-2 py-1 text-right font-normal';
+  return (
+    <div className="flex flex-col gap-1.5">
+      {p.on.length > 0 && (
+        <p className="font-mono text-[12px] text-[var(--fg-secondary)]">
+          {p.from_table} {COPY.joinedTo} {p.to_table} {COPY.on} {p.on.map((k) => `${k.from} = ${k.to}`).join(', ')}
+        </p>
+      )}
+      <table aria-label={`${label}: ${COPY.probe}`} className="w-full border-collapse text-[12px]">
+        <thead className="text-[var(--fg-muted)]">
+          <tr>
+            <th scope="col" className="px-2 py-1 text-left font-normal">
+              {COPY.side}
+            </th>
+            <th scope="col" className={head}>
+              {COPY.rowsRead}
+            </th>
+            <th scope="col" className={head}>
+              {COPY.matched}
+            </th>
+            <th scope="col" className={head}>
+              {COPY.unmatched}
+            </th>
+            <th scope="col" className={head}>
+              {COPY.nullKeys}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="text-[var(--fg-primary)]">
+          {sides.map((s) => (
+            <tr key={s.side}>
+              <th scope="row" className="px-2 py-1 text-left font-mono font-normal">
+                {s.name}
+              </th>
+              <td className={num}>{s.rows}</td>
+              <td className={num}>{s.matched}</td>
+              <td className={num}>{s.unmatched}</td>
+              <td className={num}>{s.nulls}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="flex flex-col text-[12px]">
+        <div className="flex items-baseline justify-between gap-3 py-0.5">
+          <dt className="text-[var(--fg-secondary)]">{COPY.fanOut}</dt>
+          <dd className="text-right font-mono text-[var(--fg-primary)]">{fanOut}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-3 py-0.5">
+          <dt className="text-[var(--fg-secondary)]">{COPY.cardinality}</dt>
+          <dd className={`text-right font-mono ${mismatch ? 'text-[var(--status-warn)]' : 'text-[var(--fg-primary)]'}`}>
+            {`observed ${observed}, declared ${p.declared_cardinality}`}
+          </dd>
+        </div>
+      </dl>
+      {(p.from_capped || p.to_capped) && (
+        <p className="text-[11.5px] text-[var(--fg-muted)]">{COPY.capped(p.row_cap)}</p>
+      )}
+    </div>
+  );
+}
+
+function FindingItem({ f }: { f: OntologyDraftFinding }) {
+  const label = f.subject || f.check;
+  const probe = f.refusal ? null : joinProbeOf(f.detail_json);
+  return (
+    <li aria-label={label} className="flex flex-col gap-1.5 rounded-md bg-[var(--bg-surface)] p-2.5">
+      <h3 className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
+        <span className="font-mono text-[var(--fg-primary)]">{label}</span>
+        {f.check && <span className="font-mono text-[11px] text-[var(--fg-muted)]">{f.check}</span>}
+      </h3>
+      {f.refusal ? (
+        <p className="text-[12.5px] text-[var(--status-warn)]">{`${COPY.notChecked}: ${f.refusal}`}</p>
+      ) : (
+        f.summary && <p className="text-[12.5px] text-[var(--fg-primary)]">{f.summary}</p>
+      )}
+      {probe && <JoinProbeFacts p={probe} label={label} />}
+      {f.detail_json && (
+        <details className="text-[12px] text-[var(--fg-muted)]">
+          <summary className="cursor-pointer select-none">{COPY.checkRaw}</summary>
+          <pre className="mt-2 overflow-x-auto rounded-md bg-[var(--bg-canvas)] p-2.5 font-mono text-[10.5px] leading-[1.5] whitespace-pre-wrap break-all text-[var(--fg-secondary)]">
+            {pretty(f.detail_json)}
+          </pre>
+        </details>
+      )}
+    </li>
+  );
+}
+
+function FindingList({ findings }: { findings: OntologyDraftFinding[] }) {
+  if (findings.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1.5" aria-label={COPY.checks}>
+      <h2 className="text-[13px] text-[var(--fg-primary)]">{COPY.checks}</h2>
+      <p className="text-[12px] text-[var(--fg-secondary)]">{COPY.checksWhat}</p>
+      <ul className="flex flex-col gap-2">
+        {findings.map((f, i) => (
+          <FindingItem key={`${f.check}:${f.subject}:${i}`} f={f} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function DraftBody({ d }: { d: OntologyDraftView }) {
   const moved = d.current_version !== d.base_version;
   const facts: { label: string; value: string }[] = [
@@ -152,6 +372,8 @@ function DraftBody({ d }: { d: OntologyDraftView }) {
           </>
         )}
       </section>
+
+      <FindingList findings={d.findings ?? []} />
 
       <details className="text-[12px] text-[var(--fg-muted)]">
         <summary className="cursor-pointer select-none">{COPY.raw}</summary>
