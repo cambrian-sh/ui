@@ -31,3 +31,6 @@ routeTree.gen.ts.bak
 *.njsproj
 *.sln
 *.sw?
+
+# HQ test reports (CAMBR-TK306)
+.hq/out/

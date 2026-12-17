@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-const pending = "ENG-2567 (M11-T10 setup procedures in the operator console)";
+const pending = "CAMBR-FT93 (setup procedures in the operator console)";
 const red = import.meta.env.CAMBRIAN_ACCEPTANCE_RED === "1";
 
 describe("ADR-0172 setup screens", () => {

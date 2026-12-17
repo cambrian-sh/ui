@@ -1,0 +1,24 @@
+# HQ repository layer (CAMBR-TK306). With this file the runner runs only gates.commit below, not its
+# own gate list. The vitest run moved to quality.tests, which also writes the JUnit report for HQ.
+repo: ui
+quality:
+  tests:
+    # Acceptance tests carry the scenario in the test name: it("Scenario: ENGINE-REQ-<n> <name>", ...).
+    - name: vitest
+      level: unit
+      type: functional
+      command: node node_modules/vitest/vitest.mjs run --reporter=default --reporter=junit --outputFile.junit=.hq/out/junit.xml
+      results: .hq/out/junit.xml
+      needs:
+        - {path: node_modules, install: "bun install --frozen-lockfile", hint: "run bun install in ui; the commit worktree has no node_modules"}
+      patterns: ["src/**/*.test.ts", "src/**/*.test.tsx"]
+      groups:
+        - {level: acceptance, type: functional, names: ["[A-Z]+-REQ-[0-9]+"]}
+        - {level: unit, type: functional}
+gates:
+  commit:
+    # The gates run before the test command installs node_modules, so typecheck installs them itself.
+    - name: typecheck
+      command: '"C:/Program Files/Git/bin/bash.exe" -c "[ -d node_modules ] || bun install --frozen-lockfile; node node_modules/typescript/bin/tsc --noEmit"'
+    - name: cargo-check
+      command: cargo check --locked --manifest-path src-tauri/Cargo.toml
