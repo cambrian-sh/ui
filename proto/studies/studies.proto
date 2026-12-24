@@ -41,6 +41,31 @@ service StudyPlane {
   // blocks, the run ledger and the reviewer's objections; plus its state.
   rpc GetStudyRecord(GetStudyRecordRequest) returns (GetStudyRecordResponse);
 
+  // RecomputeStudy recomputes every stamped computation of a sealed study's
+  // method steps and compares each with the recorded one (ADR-2111,
+  // ASL-REQ-30). It is an Operator call: an auditor need not be the study's
+  // principal. Each step is staged again from the study's pinned dataset and
+  // run without the record cache; nothing is written. InvalidArgument for a
+  // study that is not sealed (reviewed or reported) or is a fixture.
+  rpc RecomputeStudy(RecomputeStudyRequest) returns (RecomputeStudyResponse);
+
+  // Per-person results open one area at a time (ADR-2110, ASL-REQ-42;
+  // CAMBR-DF218). An area is a scope tag on the rows, and the deployment's
+  // settings name each area's data owner, a person or a role. Without an
+  // approval running, a study shows people only as anonymous groups.
+
+  // ApproveSensitiveArea opens per-person results in one area until a date.
+  // Only the area's data owner may (PermissionDenied otherwise); no agent
+  // reaches this plane. It is recorded once per command_id and never changed:
+  // a longer opening is another approval. InvalidArgument for an incomplete
+  // request or an end date that is not in the future; AlreadyExists when the
+  // command_id recorded another approval.
+  rpc ApproveSensitiveArea(ApproveSensitiveAreaRequest) returns (ApproveSensitiveAreaResponse);
+
+  // ListSensitiveAreas lists the areas the caller is the data owner of, each
+  // with its recorded approvals, newest first.
+  rpc ListSensitiveAreas(ListSensitiveAreasRequest) returns (ListSensitiveAreasResponse);
+
   // Study reports (ADR-0178 D4, D5; ENG-2813; owner decision 2026-11-25).
   // A report version is an immutable, sealed view of reported studies. The
   // author writes and answers through the agent tools; people read, comment
@@ -168,6 +193,74 @@ message GetStudyRecordResponse {
   string record_json = 1;
   string state = 2;
   bool fixture = 3;
+}
+
+message RecomputeStudyRequest {
+  string study_id = 1;
+}
+
+// A recomputed output whose value differs from the recorded one, each as
+// canonical JSON; empty when the output is missing on that side.
+message RecomputedDifference {
+  string output = 1;
+  string recorded_json = 2;
+  string recomputed_json = 3;
+}
+
+// One stamped computation of the study, recomputed.
+message RecomputedComputation {
+  string step = 1;
+  string computation_id = 2;
+  string method = 3;
+  // verdict: same (equal stamp and equal outcome hash), different (equal
+  // stamp, other outcome) or not_comparable (another stamp: other inputs,
+  // method, parameters or environment; or the run cannot be made again).
+  string verdict = 4;
+  repeated string why = 5;
+  repeated RecomputedDifference differences = 6;
+}
+
+message RecomputeStudyResponse {
+  string study_id = 1;
+  repeated RecomputedComputation computations = 2;
+}
+
+message ApproveSensitiveAreaRequest {
+  string command_id = 1;
+  string area = 2;
+  // until: the end of the opening, RFC 3339; exclusive.
+  string until = 3;
+  string reason = 4;
+}
+
+// One recorded approval. Times are RFC 3339.
+message SensitiveAreaApproval {
+  string id = 1;
+  string area = 2;
+  // owner: the setting the approver was checked against (user:<id> or
+  // role:<name>).
+  string owner = 3;
+  string approved_by = 4;
+  string reason = 5;
+  string approved_at = 6;
+  string until = 7;
+}
+
+message ApproveSensitiveAreaResponse {
+  SensitiveAreaApproval approval = 1;
+}
+
+message ListSensitiveAreasRequest {}
+
+message SensitiveArea {
+  string area = 1;
+  // open: an approval runs now.
+  bool open = 2;
+  repeated SensitiveAreaApproval approvals = 3;
+}
+
+message ListSensitiveAreasResponse {
+  repeated SensitiveArea areas = 1;
 }
 
 message ExportReportVersionRequest {
