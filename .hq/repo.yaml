@@ -18,7 +18,8 @@ quality:
 gates:
   commit:
     # The gates run before the test command installs node_modules, so typecheck installs them itself.
+    # It runs `bun run typecheck`, the same two tsc programs as CI's web job (CAMBR-DF299).
     - name: typecheck
-      command: '"C:/Program Files/Git/bin/bash.exe" -c "[ -d node_modules ] || bun install --frozen-lockfile; node node_modules/typescript/bin/tsc --noEmit"'
+      command: '"C:/Program Files/Git/bin/bash.exe" -c "[ -d node_modules ] || bun install --frozen-lockfile; bun run typecheck"'
     - name: cargo-check
       command: cargo check --locked --manifest-path src-tauri/Cargo.toml

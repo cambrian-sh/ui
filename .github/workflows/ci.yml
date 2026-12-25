@@ -28,7 +28,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
+          # A fixed Bun, not latest: Bun 1.4.5 and 1.5.0 refuse this frozen
+          # lockfile with its overrides, with no change in ui (CAMBR-DF299).
+          # Move it in its own change, after `bun install --frozen-lockfile`
+          # passes with the new version in a clean checkout.
+          bun-version: 1.3.14
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
       - name: Gate — typecheck
