@@ -66,6 +66,9 @@ async function draft(text = 'support agents should not read secrets') {
   });
   fireEvent.click(screen.getByRole('button', { name: /draft a policy/i }));
   await waitFor(() => expect(proposePolicy).toHaveBeenCalled());
+  // The answer renders later than the call (CAMBR-DF304): wait until the pane has left
+  // "Drafting…", so the proposal or the error is on screen before a test reads it.
+  await waitFor(() => expect(screen.getByRole('button', { name: /draft a policy/i })).toBeInTheDocument());
 }
 
 describe('ProposePane (ADR-0092)', () => {
@@ -176,6 +179,18 @@ describe('ProposePane (ADR-0092)', () => {
     render(<ProposePane role="operator" onChanged={() => {}} vocabulary={VOCAB} />);
     await draft();
     expect(screen.getByRole('button', { name: /approve as report-only/i })).toBeInTheDocument();
+  });
+
+  // CAMBR-DF304: the kernel answers a draft later than the click. On a busy machine the
+  // proposal rendered after draft() returned, and the next getByRole found only the
+  // disabled "Drafting…" button. A slow answer makes that order certain.
+  it('CAMBR-DF304 reads the pane only after the drafted proposal is shown', async () => {
+    proposePolicy.mockImplementation(
+      () => new Promise<PolicyProposal>((resolve) => setTimeout(() => resolve(proposal()), 50)),
+    );
+    render(<ProposePane role="operator" onChanged={() => {}} vocabulary={VOCAB} />);
+    await draft();
+    expect(screen.getByRole('button', { name: /approve as report-only/i })).toBeEnabled();
   });
 
   it('is read-only for a viewer', async () => {
