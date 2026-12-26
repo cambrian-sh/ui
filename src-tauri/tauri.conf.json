@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "com.cambrian.ui",
   "build": {
-    "beforeDevCommand": "bun install && bun dev",
-    "beforeBuildCommand": "bun install && bun build",
+    "beforeDevCommand": "bun install && bun run dev",
+    "beforeBuildCommand": "bun install && bun run build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },

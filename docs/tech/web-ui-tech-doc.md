@@ -73,8 +73,8 @@ The existing `ui/src-tauri/tauri.conf.json` is the scaffold. The implementation 
   "version": "0.1.0",
   "identifier": "com.cambrian.ui",
   "build": {
-    "beforeDevCommand": "cd ../ && bun install && bun dev",
-    "beforeBuildCommand": "cd ../ && bun install && bun build",
+    "beforeDevCommand": "cd ../ && bun install && bun run dev",
+    "beforeBuildCommand": "cd ../ && bun install && bun run build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -486,7 +486,7 @@ bun dev
 VITE_USE_MOCK_IPC=1 bun dev
 
 # Build the webview for production
-bun build
+bun run build
 
 # Run the Rust core in dev mode (Tauri shell + webview)
 cargo tauri dev
@@ -499,7 +499,7 @@ bun lint
 bun typecheck
 
 # Unit + component tests
-bun test
+bun run test
 
 # E2E tests (Playwright, against a real kernel)
 bun test:e2e
@@ -527,7 +527,7 @@ The implementation supports **two dev modes**:
 
 ### 6.3 The build workflow
 
-`bun build` produces the static webview output at `ui/dist/`. `cargo tauri build` produces the platform bundle (`.deb`, `.dmg`, `.msi`, etc.) at `ui/src-tauri/target/release/bundle/`. The bundle is the release artifact.
+`bun run build` produces the static webview output at `ui/dist/`. `cargo tauri build` produces the platform bundle (`.deb`, `.dmg`, `.msi`, etc.) at `ui/src-tauri/target/release/bundle/`. The bundle is the release artifact.
 
 ### 6.4 The contract skew check
 
@@ -548,8 +548,8 @@ The warning is non-blocking; the UI continues to work with whatever subset of fe
 The local commands in §6.1 are the **CI gate**. Every PR must pass:
 - `bun lint`
 - `bun typecheck`
-- `bun test` (Vitest unit + component + a11y)
-- `bun build` (production build succeeds)
+- `bun run test` (Vitest unit + component + a11y)
+- `bun run build` (production build succeeds)
 
 ### 7.2 CI stub (the workflow file)
 
@@ -572,8 +572,8 @@ jobs:
       - run: cd ui && bun install --frozen-lockfile
       - run: cd ui && bun lint
       - run: cd ui && bun typecheck
-      - run: cd ui && bun test
-      - run: cd ui && bun build
+      - run: cd ui && bun run test
+      - run: cd ui && bun run build
 ```
 
 The **CI matrix** (Linux + macOS + Windows Tauri builds, signed release pipeline, e2e tests against a real kernel) is a follow-on ticket after the slice ships. The V1 stub is the minimum viable gate.
@@ -785,7 +785,7 @@ The slice ships the demo path end-to-end (UX PRD §13.1): **Operator authenticat
 | UI-IMPL-13 | Build the Audit read-only list (PRD-07 §slice): the list, the filter, the detail | UI-IMPL-04, UI-IMPL-06, UI-IMPL-07 | Per PRD-07 §slice + UI-016. |
 | UI-IMPL-14 | Wire the keyboard map (PRD-01 §9): the 17 V1 shortcuts + the command palette (`Cmd/Ctrl-K`) + the shortcut palette (`?`) | UI-IMPL-08, UI-IMPL-09 | UI-007. |
 | UI-IMPL-15 | Wire the test stack: Vitest setup + the mock IPC + 3 a11y sweep tests + the first 10 component tests | UI-IMPL-04 | UI-008. |
-| UI-IMPL-16 | Wire the CI stub (`.github/workflows/ui-ci.yml`): `bun install && bun lint && bun typecheck && bun test && bun build` | UI-IMPL-15 | Per §7.2. |
+| UI-IMPL-16 | Wire the CI stub (`.github/workflows/ui-ci.yml`): `bun install && bun lint && bun typecheck && bun run test && bun run build` | UI-IMPL-15 | Per §7.2. |
 | UI-IMPL-17 | The accessibility pass for the slice: keyboard, focus, contrast, motion-reduce | UI-IMPL-08, UI-IMPL-09, UI-IMPL-10, UI-IMPL-11 | Per PRD-01 §8. |
 | UI-IMPL-18 | The Tauri config + bundle: `tauri.conf.json` per §2.1; `cargo tauri build` produces the 3-platform bundle | UI-IMPL-04, UI-IMPL-08 | Per §2. |
 
